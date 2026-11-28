@@ -74,7 +74,7 @@ function AlertasRota() {
  * dependência da rota /dcs/alertas — funciona mesmo quando /dcs/carteira é a rota ativa.
  * @param semTitulo Omite o cabeçalho "Radar de inteligência" (a tela que embute já tem o seu).
  */
-export function Alertas({ semTitulo }: { semTitulo?: boolean } = {}) {
+export function Alertas({ semTitulo = false }: { semTitulo?: boolean } = {}) {
   const [tipo, setTipo] = useState("");
   return <AlertasConteudo semTitulo={semTitulo} tipo={tipo} setTipo={setTipo} />;
 }

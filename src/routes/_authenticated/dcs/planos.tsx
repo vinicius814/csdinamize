@@ -72,7 +72,7 @@ function PlanosRota() {
  * /_authenticated/dcs/planos"), pelo mesmo motivo já corrigido em alertas.tsx (Radar).
  * @param semTitulo Omite o cabeçalho "Oportunidades de melhoria" (a tela que embute já tem o seu).
  */
-export function Planos({ semTitulo }: { semTitulo?: boolean } = {}) {
+export function Planos({ semTitulo = false }: { semTitulo?: boolean } = {}) {
   const [b, setB] = useState<Busca>({});
   const set = (p: Partial<Busca>) => setB((x) => ({ ...x, ...p }));
   return <PlanosConteudo semTitulo={semTitulo} b={b} set={set} />;

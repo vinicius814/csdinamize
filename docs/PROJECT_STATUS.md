@@ -1,5 +1,7 @@
 # Status do projeto
 
+**28/11/2026 — Tipagem de Radar e Oportunidades:** o parâmetro opcional `semTitulo` usa `false` por padrão nas versões embutidas, evitando repassar `undefined` com `exactOptionalPropertyTypes`. Sem mudança de comportamento, regras ou integrações.
+
 **28/11/2026 — Marca oficial:** arquivos originais obtidos da página de identidade visual e do pacote oficial Dinamize; Marca usa logo completo, monocromático em fundo escuro e lettering no menu recolhido, com proporções e área de respiro do manual. Favicon oficial aplicado. Sem mudanças na estrutura do menu, no formulário de login ou nas integrações.
 
 **28/11/2026 — Correção pontual de compilação do redesenho UX:** o indicador de cancelamentos da Visão geral passa explicitamente o tom neutro quando não há cancelamentos, em vez de `undefined`, respeitando `exactOptionalPropertyTypes`. Sem alterações em regras, motor, banco ou integrações.
