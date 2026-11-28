@@ -45,6 +45,10 @@ const ESTADOS: [M.Estado, string, string][] = [
   ["nao_impl", "Ausente", "Não implementado"],
   ["na", "N/A", "Não se aplica"],
 ];
+/** Etapa 8 (redesenho, 28/11/2026): estados que, por definição da metodologia, pedem alguma nota
+ * de contexto (observação/evidência/recomendação) — usado só para abrir os Detalhes
+ * automaticamente, nunca para esconder algo ou bloquear o salvamento. */
+const PRECISA_DETALHE: M.Estado[] = ["melhoria", "nao_funciona", "nao_impl"];
 const COR: Record<string, string> = {
   funcional: "bg-emerald-600 text-white border-emerald-600",
   melhoria: "bg-amber-500 text-white border-amber-500",
@@ -208,6 +212,20 @@ export function EditorDiagnostico(props: {
           r = RV.marcar(r, k, "igual", eu);
       return { ...c, meta: { ...c.meta, revisao: r } };
     });
+  // Etapa 8 (redesenho): marca de uma vez, como OK, os itens ainda não analisados da categoria
+  // atual — ganho rápido para a maioria dos casos ("tudo certo, só preciso anotar as exceções").
+  // Nunca sobrescreve um item que já tem resposta; o analista pode trocar qualquer um depois.
+  const marcarRestantesComoOk = (keys: string[]) =>
+    mudar((c) => {
+      const itens = { ...c.itens };
+      let meta = c.meta;
+      for (const k of keys) {
+        if (itens[k]?.s) continue;
+        itens[k] = { ...(itens[k] ?? {}), s: "funcional" as M.Estado };
+        meta = { ...meta, revisao: RV.aoAlterar(RV.lerRevisao(meta), k, "funcional", antes, eu) };
+      }
+      return { ...c, meta, itens };
+    });
 
   const d = toDiag(conteudo);
   const sc = useMemo(() => M.calcularIndice(d, cfg), [conteudo, cfg]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -215,6 +233,10 @@ export function EditorDiagnostico(props: {
   const recs = useMemo(() => M.recomendacoes(d, cfg), [conteudo, cfg]); // eslint-disable-line react-hooks/exhaustive-deps
   const pend = useMemo(() => M.pendencias(d, cfg), [conteudo, cfg]); // eslint-disable-line react-hooks/exhaustive-deps
   const catSc = sc.cat as Record<string, { score: number | null; done: number; total: number }>;
+  const itensSimples = (MAINS_BY_CAT[aba] ?? []).filter((it) => !it.matrix && filtroAtencao(it));
+  const pendentesSemDep = itensSimples.filter(
+    (it) => !(it.needs && !A.needsMet(it, conteudo.itens)) && !conteudo.itens[it.key]?.s,
+  );
 
   return (
     <div className="grid gap-5 min-[1600px]:grid-cols-[minmax(0,1fr)_340px]">
@@ -355,22 +377,31 @@ export function EditorDiagnostico(props: {
               setCheck={setCheck}
             />
           )}
+          {/* Etapa 8 (redesenho): ganho rápido para o caso comum — maioria OK, poucas exceções. */}
+          {editavel && estado !== "conflito" && pendentesSemDep.length > 1 && (
+            <button
+              type="button"
+              onClick={() => marcarRestantesComoOk(pendentesSemDep.map((i) => i.key))}
+              title="Marca como OK só quem ainda não tem resposta nesta categoria; você pode trocar qualquer um depois"
+              className="mb-2 rounded-lg border border-dashed px-2.5 py-1 text-xs text-muted-foreground hover:border-primary hover:text-primary"
+            >
+              Marcar {pendentesSemDep.length} item(ns) sem problema conhecido como OK
+            </button>
+          )}
           <div className="divide-y">
-            {(MAINS_BY_CAT[aba] ?? [])
-              .filter((it) => !it.matrix && filtroAtencao(it))
-              .map((it) => (
-                <LinhaItem
-                  key={it.key}
-                  it={it}
-                  itens={conteudo.itens}
-                  antes={antes}
-                  marca={rev[it.key]}
-                  revisar={revisarItem}
-                  editavel={editavel && estado !== "conflito"}
-                  setItem={setItem}
-                  setCheck={setCheck}
-                />
-              ))}
+            {itensSimples.map((it) => (
+              <LinhaItem
+                key={it.key}
+                it={it}
+                itens={conteudo.itens}
+                antes={antes}
+                marca={rev[it.key]}
+                revisar={revisarItem}
+                editavel={editavel && estado !== "conflito"}
+                setItem={setItem}
+                setCheck={setCheck}
+              />
+            ))}
           </div>
           <p className="mt-4 hidden text-[11px] text-muted-foreground md:block">
             Atalhos: Alt+→ / Alt+← trocam de categoria · Ctrl+S salva agora · o salvamento é
@@ -632,10 +663,15 @@ function LinhaItem({
   setItem: (k: string, p: Partial<M.ItemResp>) => void;
   setCheck: (k: string, c: string, v: "s" | "n" | "") => void;
 }) {
-  const [aberto, setAberto] = useState(false);
   const o = itens[it.key] ?? {};
-  const dep = it.needs && !A.needsMet(it, itens);
   const st = o.s ?? "nao_analisado";
+  // Etapa 8 (redesenho): os Detalhes (observação/evidência/recomendação) abrem sozinhos quando a
+  // resposta precisa de contexto (Melhorar/Falha/Ausente) — 0 cliques extras nesse caso, em vez de
+  // 1. Enquanto o analista não mexe manualmente no toggle, o painel segue a resposta atual; a
+  // primeira vez que ele abre ou fecha à mão, a escolha dele passa a valer (abertoManual).
+  const [abertoManual, setAbertoManual] = useState<boolean | null>(null);
+  const aberto = abertoManual ?? PRECISA_DETALHE.includes(st as M.Estado);
+  const dep = it.needs && !A.needsMet(it, itens);
   const mostraSubs =
     it.subs.length > 0 && (it.subsAlways || ["funcional", "melhoria", "nao_funciona"].includes(st));
   const win1 = (A.AUTO_WIN1 as string[]).includes(it.key);
@@ -650,7 +686,7 @@ function LinhaItem({
       <div className="flex flex-wrap items-start justify-between gap-2">
         <button
           type="button"
-          onClick={() => setAberto(!aberto)}
+          onClick={() => setAbertoManual(!aberto)}
           className="flex min-w-0 flex-1 items-start gap-1.5 text-left text-sm"
         >
           {aberto ? (
