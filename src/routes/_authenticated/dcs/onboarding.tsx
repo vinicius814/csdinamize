@@ -4,14 +4,15 @@
  * Enquanto esse sync está inativo (credencial pendente), a lista vem vazia — mostramos essa
  * indisponibilidade corretamente, sem inventar negócios, prazos ou atividades.
  *
- * Não implementamos "clientes atrasados" nem "atividades relacionadas"/"próximos contatos"
- * aqui: não há (ainda) regra de prazo por etapa nem sincronização de atividades do funil de
- * Onboarding — apresentar isso seria dado fictício, o que o pedido explicitamente proíbe.
- * Dias na etapa é mostrado de forma neutra (sem rótulo de atraso).
+ * Não implementamos "atividades relacionadas"/"próximos contatos" aqui: a sincronização de
+ * atividades (dcs_atividades) cobre a carteira de CS, não o funil de Onboarding — apresentar
+ * isso seria dado fictício, o que o pedido explicitamente proíbe. Pelo mesmo motivo não há
+ * campo de "prazo" (não existe regra de SLA por etapa definida) nem rótulo de "atraso": dias na
+ * etapa é mostrado de forma neutra nos três modos (Lista, Kanban e Cards).
  */
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
-import { ExternalLink, LayoutGrid, List } from "lucide-react";
+import { Columns3, ExternalLink, LayoutGrid, List } from "lucide-react";
 import { useCarteira, usePipelineOnboarding } from "@/lib/dcs/dados";
 import type { DcsPipelineOnboarding } from "@/lib/dcs/db";
 import {
@@ -23,7 +24,7 @@ import {
   OUTRAS_ETAPAS_ONBOARDING,
 } from "@/lib/dcs/onboarding";
 import { Button } from "@/components/ui/button";
-import { Estado, Seletor, Tabela, Titulo, cx, pipedriveDeal } from "@/components/dcs/ui";
+import { Estado, Selo, Seletor, Tabela, Titulo, cx, pipedriveDeal } from "@/components/dcs/ui";
 
 type Busca = { q?: string | undefined; etapa?: string | undefined; resp?: string | undefined };
 const s = (v: unknown) => (typeof v === "string" && v ? v : undefined);
@@ -40,6 +41,7 @@ const hojeSP = () => new Date().toLocaleDateString("sv-SE", { timeZone: "America
 const diasEntre = (de: string, ate: string) =>
   Math.round((Date.parse(ate) - Date.parse(de)) / 86_400_000);
 const CHAVE_MODO = "dcs:onboarding-modo";
+type Modo = "cards" | "lista" | "kanban";
 
 function Onboarding() {
   const b = Route.useSearch();
@@ -48,17 +50,18 @@ function Onboarding() {
     void nav({ search: (x: Busca) => ({ ...x, ...p }), replace: true });
   const onb = usePipelineOnboarding();
   const carteira = useCarteira(true);
-  // D48 (25/11/2026): segunda forma de ver o Onboarding, ao lado da tabela — board com uma
-  // coluna por etapa do funil. Reaproveita a mesma lista já filtrada; sem paginação.
-  const [modo, setModo] = useState<"lista" | "kanban">("lista");
+  // Etapa 9 (redesenho, 28/11/2026): três modos — Cards (padrão), Lista (tabela original) e
+  // Kanban (D48). Todos reaproveitam a mesma lista já filtrada; sem paginação.
+  const [modo, setModo] = useState<Modo>("cards");
   useEffect(() => {
     try {
-      if (localStorage.getItem(CHAVE_MODO) === "kanban") setModo("kanban");
+      const m = localStorage.getItem(CHAVE_MODO);
+      if (m === "lista" || m === "kanban" || m === "cards") setModo(m);
     } catch {
       /* padrão */
     }
   }, []);
-  const alternarModo = (m: "lista" | "kanban") => {
+  const alternarModo = (m: Modo) => {
     setModo(m);
     try {
       localStorage.setItem(CHAVE_MODO, m);
@@ -125,6 +128,17 @@ function Onboarding() {
           >
             <button
               type="button"
+              aria-pressed={modo === "cards"}
+              onClick={() => alternarModo("cards")}
+              className={cx(
+                "inline-flex h-8 items-center gap-1.5 rounded-md px-2.5",
+                modo === "cards" ? "bg-primary-soft text-primary" : "text-muted-foreground",
+              )}
+            >
+              <Columns3 className="h-4 w-4" /> Cards
+            </button>
+            <button
+              type="button"
               aria-pressed={modo === "lista"}
               onClick={() => alternarModo("lista")}
               className={cx(
@@ -182,7 +196,9 @@ function Onboarding() {
             : "Sem negócios sincronizados do funil Onboarding ainda.")
         }
       >
-        {modo === "kanban" ? (
+        {modo === "cards" ? (
+          <CardsOnboarding negocios={lista} porOrgCS={porOrgCS} hoje={hoje} />
+        ) : modo === "kanban" ? (
           <KanbanOnboarding negocios={kanban} porOrgCS={porOrgCS} hoje={hoje} />
         ) : (
           <Tabela>
@@ -243,6 +259,83 @@ function Onboarding() {
         )}
       </Estado>
     </>
+  );
+}
+
+/**
+ * Etapa 9 (redesenho): modo Cards — um cartão por negócio, mais detalhado que o card compacto do
+ * Kanban. Mostra só campos reais (cliente/negócio, responsável, etapa, data de início da etapa
+ * atual, dias na etapa, bloqueio quando aplicável, acesso à ficha e ao Pipedrive); não há campo
+ * de prazo nem "próxima atividade" porque nenhum dos dois é sincronizado para este funil (ver
+ * comentário no topo do arquivo).
+ */
+function CardsOnboarding({
+  negocios,
+  porOrgCS,
+  hoje,
+}: {
+  negocios: DcsPipelineOnboarding[];
+  porOrgCS: Map<number, string>;
+  hoje: string;
+}) {
+  return (
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+      {negocios.map((n) => {
+        const clienteKey = porOrgCS.get(n.org_id);
+        const dias = n.entrada_etapa_em ? diasEntre(n.entrada_etapa_em, hoje) : null;
+        const bloqueado = n.stage_id === ETAPA_CANCELAMENTO_ONBOARDING;
+        return (
+          <div
+            key={n.key}
+            className={cx(
+              "flex flex-col gap-2 rounded-xl border bg-card p-3.5 shadow-[var(--glow-sm)]",
+              bloqueado && "border-red-200",
+            )}
+          >
+            <div className="flex items-start justify-between gap-2">
+              <p className="min-w-0 truncate font-medium">{n.titulo ?? `Negócio #${n.deal_id}`}</p>
+              <a
+                href={pipedriveDeal(n.deal_id)}
+                target="_blank"
+                rel="noreferrer"
+                aria-label="Abrir no Pipedrive"
+                className="shrink-0 text-muted-foreground hover:text-primary"
+              >
+                <ExternalLink className="h-3.5 w-3.5" />
+              </a>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Selo tom={bloqueado ? "critico" : "info"}>{nomeEtapaOnboarding(n.stage_id)}</Selo>
+              {!n.ativo && <Selo>Inativo</Selo>}
+            </div>
+            <p className="text-sm text-muted-foreground">{n.owner_nome ?? "Sem responsável"}</p>
+            <div className="mt-1 grid grid-cols-2 gap-x-2 gap-y-1 text-xs text-muted-foreground">
+              <span>Início nesta etapa</span>
+              <span className="text-right tabular-nums text-foreground">
+                {n.entrada_etapa_em
+                  ? new Date(n.entrada_etapa_em + "T12:00:00").toLocaleDateString("pt-BR")
+                  : "—"}
+              </span>
+              <span>Dias na etapa</span>
+              <span className="text-right tabular-nums text-foreground">{dias ?? "—"}</span>
+            </div>
+            <div className="mt-2 border-t pt-2">
+              {clienteKey ? (
+                <Link
+                  to="/dcs/cliente/$key"
+                  params={{ key: clienteKey }}
+                  className="text-sm font-medium text-primary hover:underline"
+                >
+                  Abrir ficha do cliente →
+                </Link>
+              ) : (
+                <span className="text-xs text-muted-foreground">Sem conta CS vinculada</span>
+              )}
+            </div>
+          </div>
+        );
+      })}
+    </div>
   );
 }
 
