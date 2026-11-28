@@ -45,7 +45,7 @@ export const Route = createFileRoute("/_authenticated/dcs/planos")({
     reincidentes: s(x["reincidentes"]),
     visao: x["visao"] === "kanban" ? "kanban" : undefined,
   }),
-  component: Planos,
+  component: PlanosRota,
 });
 
 const FECHADO = new Set(["implementado", "nao_aprovado"]);
@@ -55,16 +55,39 @@ type Linha = DcsAcao & {
   cliente?: { key: string; nome: string; owner_nome: string | null } | undefined;
 };
 
-/**
- * @param semTitulo Omite o cabeçalho "Oportunidades de melhoria" (usado quando embutido como
- * modo dentro de outra tela, que já tem seu próprio título — ex.: Carteira de clientes).
- */
-export function Planos({ semTitulo }: { semTitulo?: boolean } = {}) {
-  const acesso = useAcessoDcs();
+/** Componente da rota própria /dcs/planos: os filtros vivem na URL (preserva links externos). */
+function PlanosRota() {
   const b = Route.useSearch();
   const nav = Route.useNavigate();
   const set = (p: Partial<Busca>) =>
     void nav({ search: (x: Busca) => ({ ...x, ...p }), replace: true });
+  return <PlanosConteudo b={b} set={set} />;
+}
+
+/**
+ * Versão embutida (usada pela Carteira, modo Oportunidades): filtros em estado local, sem
+ * nenhuma dependência da rota /dcs/planos — funciona mesmo quando /dcs/carteira é a rota ativa.
+ * Correção pós-homologação (28/11/2026): a versão embutida quebrava a página inteira ao usar
+ * Route.useSearch()/useNavigate() desta rota fora dela ("Could not find an active match from
+ * /_authenticated/dcs/planos"), pelo mesmo motivo já corrigido em alertas.tsx (Radar).
+ * @param semTitulo Omite o cabeçalho "Oportunidades de melhoria" (a tela que embute já tem o seu).
+ */
+export function Planos({ semTitulo }: { semTitulo?: boolean } = {}) {
+  const [b, setB] = useState<Busca>({});
+  const set = (p: Partial<Busca>) => setB((x) => ({ ...x, ...p }));
+  return <PlanosConteudo semTitulo={semTitulo} b={b} set={set} />;
+}
+
+function PlanosConteudo({
+  semTitulo,
+  b,
+  set,
+}: {
+  semTitulo?: boolean;
+  b: Busca;
+  set: (p: Partial<Busca>) => void;
+}) {
+  const acesso = useAcessoDcs();
   const q = usePlanos();
   const hoje = hojeSP();
   const em7 = new Date(Date.parse(hoje + "T12:00:00Z") + 7 * 864e5).toISOString().slice(0, 10);
