@@ -10,6 +10,7 @@
 <!-- LOVABLE:END -->
 
 ## Rules
+- Official brand media is referenced through asset pointers in public/marca, while the favicon stays a local PNG so browser icon discovery does not depend on the asset resolver.
 - CS product screens read the central snapshot through authenticated functions and cs_pode_ver RLS; personal integrations remain isolated because sync credentials must never substitute for a personal connection.
 - Central CS sync reads only Pipedrive GET endpoints and publishes snapshot plus daily metrics in one service-role transaction with persistent single-run/manual cooldown claims; incomplete reads never replace prior data.
 - CS profile role controls business-data scope only; user_roles remains the sole intranet authorization source and CS assignments are server-only and atomically audited.

@@ -1,5 +1,7 @@
 # Status do projeto
 
+**28/11/2026 — Marca oficial:** arquivos originais obtidos da página de identidade visual e do pacote oficial Dinamize; Marca usa logo completo, monocromático em fundo escuro e lettering no menu recolhido, com proporções e área de respiro do manual. Favicon oficial aplicado. Sem mudanças na estrutura do menu, no formulário de login ou nas integrações.
+
 **28/11/2026 — Correção pontual de compilação do redesenho UX:** o indicador de cancelamentos da Visão geral passa explicitamente o tom neutro quando não há cancelamentos, em vez de `undefined`, respeitando `exactOptionalPropertyTypes`. Sem alterações em regras, motor, banco ou integrações.
 
 **19/11/2026 12h — Beta 1.1 PUBLICADO** em https://csdinamize.lovable.app (deploy Lovable `79b0f1c4`, commit `95068de`), com aprovação do Vinícius.
