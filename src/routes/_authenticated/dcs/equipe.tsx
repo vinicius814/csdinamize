@@ -4,6 +4,10 @@
  * "Ações" aqui são itens do plano de ação (dcs_acoes) — não atividades do Pipedrive (isso é a
  * central de Atividades e pendências, Prioridade 4, ainda não construída). Rotulado como tal
  * para não confundir os dois conceitos.
+ *
+ * Exportado também como componente (não só como rota): a partir do redesenho de navegação,
+ * esta visão passou a ser embutida como seção "Gestão da equipe" da nova Visão geral (ver
+ * index.tsx), além de continuar funcionando como rota própria para compatibilidade.
  */
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMemo } from "react";
@@ -38,7 +42,8 @@ type Linha = {
   diagConcluido: number;
 };
 
-function Equipe() {
+/** @param semTitulo Omite o cabeçalho (usado quando embutido na Visão geral). */
+export function Equipe({ semTitulo }: { semTitulo?: boolean } = {}) {
   const acesso = useAcessoDcs();
   const fin = !!acesso.data?.financeiro;
   const carteira = useCarteira(false);
@@ -120,10 +125,12 @@ function Equipe() {
 
   return (
     <>
-      <Titulo
-        titulo="Gestão da equipe"
-        sub="Agregado a partir da carteira visível ao seu acesso (administradores veem toda a operação)."
-      />
+      {!semTitulo && (
+        <Titulo
+          titulo="Gestão da equipe"
+          sub="Agregado a partir da carteira visível ao seu acesso (administradores veem toda a operação)."
+        />
+      )}
       <Estado
         carregando={carregando}
         erro={carteira.error}
