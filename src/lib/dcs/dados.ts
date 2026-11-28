@@ -498,6 +498,68 @@ export function useRegistrarNota(key: string) {
   });
 }
 
+export type AtividadeManual = {
+  id: string;
+  tipo: string;
+  assunto: string;
+  descricao: string | null;
+  data: string;
+  hora: string | null;
+  autor_id: string;
+  autor_nome: string | null;
+  criado_em: string;
+  /** Status do envio ao Pipedrive (dcs_jobs). Igual ao das notas (D51): só sai na próxima
+   * liberação em lote, e só quando o workflow n8n que processa este tipo de job existir e
+   * estiver ativo — ainda não existe (Etapa 12 do redesenho, pendente de autorização). */
+  status:
+    | "aguardando_autorizacao"
+    | "pendente"
+    | "processando"
+    | "concluido"
+    | "falha"
+    | "ambiguo"
+    | "cancelado";
+  erro: string | null;
+};
+
+/** Atividades manuais registradas pelo analista na ficha do cliente (Etapa 12 do redesenho). */
+export function useAtividadesManuais(key: string) {
+  return useQuery({
+    queryKey: ["dcs", "atividades-manuais", key],
+    queryFn: async () =>
+      rpc<AtividadeManual[]>("dcs_atividades_manuais_listar", { p_cliente_key: key }),
+  });
+}
+
+/**
+ * Cria a atividade e enfileira o envio ao Pipedrive — represada até o próximo "Atualizar
+ * carteira", igual às notas (D51). IMPORTANTE: até o workflow n8n correspondente ser construído
+ * e autorizado a rodar, o job fica para sempre em "aguardando_autorizacao" — não falha, só não
+ * avança. Isso é intencional: a funcionalidade existe e pode ser usada/testada sem risco de
+ * escrever de verdade no Pipedrive antes da hora.
+ */
+export function useCriarAtividadeManual(key: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (a: {
+      tipo: string;
+      assunto: string;
+      descricao: string;
+      data: string;
+      hora: string;
+    }) =>
+      rpc<unknown>("dcs_criar_atividade_cliente", {
+        p_cliente_key: key,
+        p_tipo: a.tipo,
+        p_assunto: a.assunto,
+        p_descricao: a.descricao || null,
+        p_data: a.data,
+        p_hora: a.hora || null,
+      }),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ["dcs", "atividades-manuais", key] }),
+  });
+}
+
 export function usePlanos() {
   return useQuery({
     queryKey: ["dcs", "planos"],
