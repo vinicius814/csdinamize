@@ -1374,6 +1374,60 @@ export type Database = {
         }
         Relationships: []
       }
+      dcs_atividades_manuais: {
+        Row: {
+          assunto: string
+          autor_id: string
+          cliente_key: string
+          criado_em: string
+          data: string
+          descricao: string | null
+          hora: string | null
+          id: string
+          job_id: string | null
+          tipo: string
+        }
+        Insert: {
+          assunto: string
+          autor_id: string
+          cliente_key: string
+          criado_em?: string
+          data: string
+          descricao?: string | null
+          hora?: string | null
+          id?: string
+          job_id?: string | null
+          tipo: string
+        }
+        Update: {
+          assunto?: string
+          autor_id?: string
+          cliente_key?: string
+          criado_em?: string
+          data?: string
+          descricao?: string | null
+          hora?: string | null
+          id?: string
+          job_id?: string | null
+          tipo?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "dcs_atividades_manuais_cliente_key_fkey"
+            columns: ["cliente_key"]
+            isOneToOne: false
+            referencedRelation: "dcs_clientes"
+            referencedColumns: ["key"]
+          },
+          {
+            foreignKeyName: "dcs_atividades_manuais_job_id_fkey"
+            columns: ["job_id"]
+            isOneToOne: false
+            referencedRelation: "dcs_jobs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       dcs_auditoria: {
         Row: {
           acao: string
@@ -3572,6 +3626,22 @@ export type Database = {
           isSetofReturn: true
         }
       }
+      dcs_atividades_manuais_listar: {
+        Args: { p_cliente_key: string }
+        Returns: {
+          assunto: string
+          autor_id: string
+          autor_nome: string
+          criado_em: string
+          data: string
+          descricao: string
+          erro: string
+          hora: string
+          id: string
+          status: string
+          tipo: string
+        }[]
+      }
       dcs_atribuir_analise: {
         Args: { p_key: string; p_para: string }
         Returns: {
@@ -3665,6 +3735,17 @@ export type Database = {
           p_prioridade: string
           p_problema: string
           p_responsavel: string
+        }
+        Returns: string
+      }
+      dcs_criar_atividade_cliente: {
+        Args: {
+          p_assunto: string
+          p_cliente_key: string
+          p_data: string
+          p_descricao: string
+          p_hora: string
+          p_tipo: string
         }
         Returns: string
       }
