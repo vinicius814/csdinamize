@@ -1,20 +1,11 @@
 import {
-  Activity,
-  BarChart3,
-  Bot,
-  Bell,
-  BookOpenCheck,
   Briefcase,
-  CalendarCheck2,
-  UserX,
-  ClipboardList,
-  History,
   LayoutDashboard,
   PlugZap,
   Rocket,
+  CalendarCheck2,
   Settings2,
   ShieldCheck,
-  UserCog,
   Users,
   type LucideIcon,
 } from "lucide-react";
@@ -42,8 +33,22 @@ export function itemPermitido(
   return mods.includes(i.mod);
 }
 /**
- * D45 (25/11/2026): o antigo grupo único "Operação" (9 itens) foi dividido em 3 blocos funcionais,
- * para reduzir a varredura visual do menu. Visão geral, Inteligência e Administração não mudaram.
+ * Redesenho de UX (Etapa 3, 28/11/2026): menu reduzido de ~16 itens para 5, como pedido no
+ * prompt de redesenho. O que saiu do menu não foi removido do produto — cada funcionalidade
+ * recebeu um destino dentro de outra tela (ver tabela abaixo); a rota antiga continua existindo
+ * e funcionando, só não tem mais entrada própria na barra lateral.
+ *
+ *   Minhas análises        → "Minha operação hoje"/"Minhas prioridades" na Visão geral
+ *   Oportunidades de melh. → Carteira de clientes, modo Oportunidades
+ *   Radar de inteligência  → Carteira de clientes, modo Radar
+ *   Gestão da equipe       → Visão geral, seção "Gestão da equipe" (admin)
+ *   Cobertura de CS        → Visão geral, seção "Cobertura de CS"
+ *   Cancelamentos/retenção → Visão geral (indicador) e filtros do Radar
+ *   Inteligência gerencial → Visão geral, seção "Inteligência de utilização"
+ *   Assistente e metas     → removido do menu principal, rota preservada
+ *   Histórico de diagnóst. → acessível pela aba Histórico de cada Cliente 360
+ *
+ * O histórico anterior (D45: 3 blocos dentro de "Operação") fica substituído por esta versão.
  */
 export const NAV: ItemNav[] = [
   {
@@ -59,87 +64,21 @@ export const NAV: ItemNav[] = [
     rotulo: "Carteira de clientes",
     icone: Briefcase,
     mod: "carteira",
-    grupo: "Carteira e diagnóstico",
-  },
-  {
-    to: "/dcs/analises",
-    rotulo: "Minhas análises",
-    icone: BookOpenCheck,
-    mod: "minhas-analises",
-    grupo: "Carteira e diagnóstico",
-    contador: "analises",
-  },
-  {
-    to: "/dcs/planos",
-    rotulo: "Oportunidades de melhoria",
-    icone: ClipboardList,
-    mod: "planos",
-    grupo: "Carteira e diagnóstico",
-    contador: "atrasadas",
+    grupo: "Carteira de clientes",
   },
   {
     to: "/dcs/onboarding",
     rotulo: "Onboarding",
     icone: Rocket,
     mod: "onboarding",
-    grupo: "Onboarding e equipe",
-  },
-  {
-    to: "/dcs/equipe",
-    rotulo: "Gestão da equipe",
-    icone: UserCog,
-    mod: "equipe",
-    grupo: "Onboarding e equipe",
-  },
-  {
-    to: "/dcs/cobertura",
-    rotulo: "Cobertura de CS",
-    icone: Activity,
-    mod: "cobertura",
-    grupo: "Relacionamento e cobertura",
+    grupo: "Onboarding",
   },
   {
     to: "/dcs/atividades",
-    rotulo: "Atividades e pendências",
+    rotulo: "Atividades",
     icone: CalendarCheck2,
     mod: "atividades",
-    grupo: "Relacionamento e cobertura",
-  },
-  {
-    to: "/dcs/cancelamentos",
-    rotulo: "Cancelamentos e retenção",
-    icone: UserX,
-    mod: "cancelamentos",
-    grupo: "Relacionamento e cobertura",
-  },
-  {
-    to: "/dcs/alertas",
-    rotulo: "Radar de inteligência",
-    icone: Bell,
-    mod: "visao-geral",
-    grupo: "Relacionamento e cobertura",
-    contador: "alertas",
-  },
-  {
-    to: "/dcs/inteligencia",
-    rotulo: "Inteligência gerencial",
-    icone: BarChart3,
-    mod: "inteligencia",
-    grupo: "Inteligência",
-  },
-  {
-    to: "/dcs/assistente",
-    rotulo: "Assistente e metas",
-    icone: Bot,
-    mod: "assistente",
-    grupo: "Inteligência",
-  },
-  {
-    to: "/dcs/historico",
-    rotulo: "Histórico de diagnósticos",
-    icone: History,
-    mod: "historico",
-    grupo: "Inteligência",
+    grupo: "Atividades",
   },
   {
     to: "/dcs/usuarios",
@@ -167,6 +106,24 @@ export const NAV: ItemNav[] = [
   },
 ];
 
+/**
+ * Títulos de cabeçalho para rotas que saíram do menu principal (ver NAV acima), mas continuam
+ * existindo e precisam de um título de página coerente — sem isso, tituloDaRota() cairia no
+ * genérico "Dinamize CS" para quem abrisse esses links diretos (ex.: o sino de notificações
+ * ainda linka para /dcs/alertas).
+ */
+const TITULO_ROTA_SEM_MENU: [string, string][] = [
+  ["/dcs/analises", "Minhas análises"],
+  ["/dcs/planos", "Oportunidades de melhoria"],
+  ["/dcs/equipe", "Gestão da equipe"],
+  ["/dcs/cobertura", "Cobertura de CS"],
+  ["/dcs/cancelamentos", "Cancelamentos e retenção"],
+  ["/dcs/alertas", "Radar de inteligência"],
+  ["/dcs/inteligencia", "Inteligência gerencial"],
+  ["/dcs/assistente", "Assistente e metas"],
+  ["/dcs/historico", "Histórico de diagnósticos"],
+];
+
 /** Título da página atual para o cabeçalho global. */
 export function tituloDaRota(path: string): string {
   if (path.startsWith("/dcs/cliente/")) return "Diagnóstico do cliente";
@@ -174,6 +131,8 @@ export function tituloDaRota(path: string): string {
     .sort((a, b) => b.to.length - a.to.length)
     .find((i) => (i.exato ? path === i.to || path === i.to + "/" : path.startsWith(i.to)));
   if (item) return item.rotulo;
+  const semMenu = TITULO_ROTA_SEM_MENU.find(([to]) => path.startsWith(to));
+  if (semMenu) return semMenu[1];
   if (path.startsWith("/dcs/minha-conta")) return "Minha conta";
   if (path.startsWith("/dcs/ajuda")) return "Ajuda e tour guiado";
   return "Dinamize CS";
