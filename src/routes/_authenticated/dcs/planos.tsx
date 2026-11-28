@@ -55,7 +55,11 @@ type Linha = DcsAcao & {
   cliente?: { key: string; nome: string; owner_nome: string | null } | undefined;
 };
 
-function Planos() {
+/**
+ * @param semTitulo Omite o cabeçalho "Oportunidades de melhoria" (usado quando embutido como
+ * modo dentro de outra tela, que já tem seu próprio título — ex.: Carteira de clientes).
+ */
+export function Planos({ semTitulo }: { semTitulo?: boolean } = {}) {
   const acesso = useAcessoDcs();
   const b = Route.useSearch();
   const nav = Route.useNavigate();
@@ -102,43 +106,47 @@ function Planos() {
   );
   return (
     <>
-      <Titulo
-        titulo="Oportunidades de melhoria"
-        sub="Recomendações dos diagnósticos e ações manuais de todos os clientes visíveis para você — por responsável, prazo, prioridade, status e histórico (reincidências entre ciclos)."
-        acao={
-          <>
-            {acesso.data?.editar && <NovaAcao />}
-            <div
-              className="inline-flex rounded-lg border bg-card p-0.5"
-              role="group"
-              aria-label="Modo de visualização"
-            >
-              <button
-                type="button"
-                onClick={() => set({ visao: undefined })}
-                aria-pressed={!b.visao}
-                className={cx(
-                  "inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-sm",
-                  !b.visao ? "bg-primary-soft font-medium text-primary" : "text-muted-foreground",
-                )}
+      {!semTitulo && (
+        <Titulo
+          titulo="Oportunidades de melhoria"
+          sub="Recomendações dos diagnósticos e ações manuais de todos os clientes visíveis para você — por responsável, prazo, prioridade, status e histórico (reincidências entre ciclos)."
+          acao={
+            <>
+              {acesso.data?.editar && <NovaAcao />}
+              <div
+                className="inline-flex rounded-lg border bg-card p-0.5"
+                role="group"
+                aria-label="Modo de visualização"
               >
-                <Rows3 className="h-4 w-4" /> Tabela
-              </button>
-              <button
-                type="button"
-                onClick={() => set({ visao: "kanban" })}
-                aria-pressed={b.visao === "kanban"}
-                className={cx(
-                  "inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-sm",
-                  b.visao ? "bg-primary-soft font-medium text-primary" : "text-muted-foreground",
-                )}
-              >
-                <Columns3 className="h-4 w-4" /> Kanban
-              </button>
-            </div>
-          </>
-        }
-      />
+                <button
+                  type="button"
+                  onClick={() => set({ visao: undefined })}
+                  aria-pressed={!b.visao}
+                  className={cx(
+                    "inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-sm",
+                    !b.visao
+                      ? "bg-primary-soft font-medium text-primary"
+                      : "text-muted-foreground",
+                  )}
+                >
+                  <Rows3 className="h-4 w-4" /> Tabela
+                </button>
+                <button
+                  type="button"
+                  onClick={() => set({ visao: "kanban" })}
+                  aria-pressed={b.visao === "kanban"}
+                  className={cx(
+                    "inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-sm",
+                    b.visao ? "bg-primary-soft font-medium text-primary" : "text-muted-foreground",
+                  )}
+                >
+                  <Columns3 className="h-4 w-4" /> Kanban
+                </button>
+              </div>
+            </>
+          }
+        />
+      )}
       <div className="mb-4 grid grid-cols-2 gap-3 rounded-xl border bg-card p-3 shadow-[var(--glow-sm)] md:grid-cols-4 xl:grid-cols-8">
         <label className="col-span-2 flex flex-col gap-1 text-xs font-medium text-muted-foreground">
           Cliente ou ação
