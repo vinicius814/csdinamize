@@ -4,6 +4,10 @@
  * Cancelamentos (Prioridade 5, tipo "cancelamento_recente" — últimos 30 dias). Cada linha traz
  * cliente, responsável, motivo/evidência (detalhe), ação sugerida e link direto (ficha 360 +
  * Pipedrive, quando há deal conhecido).
+ *
+ * Exportado também como componente (não só como rota): a partir do redesenho de navegação,
+ * este Radar passou a ser reaproveitado como um dos modos da Carteira de clientes
+ * (ver carteira.tsx), além de continuar funcionando como rota própria para compatibilidade.
  */
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useAlertas } from "@/lib/dcs/dados";
@@ -48,7 +52,11 @@ const ACAO_SUGERIDA: Record<DcsAlerta["tipo"], string> = {
   cancelamento_recente: "Validar motivo com o comercial e registrar aprendizado de retenção",
 };
 
-function Alertas() {
+/**
+ * @param semTitulo Omite o cabeçalho "Radar de inteligência" (usado quando embutido como modo
+ * dentro de outra tela, que já tem seu próprio título — ex.: Carteira de clientes).
+ */
+export function Alertas({ semTitulo }: { semTitulo?: boolean } = {}) {
   const q = useAlertas();
   const tipo = Route.useSearch().tipo ?? "";
   const nav = Route.useNavigate();
@@ -56,10 +64,12 @@ function Alertas() {
   const lista = (q.data ?? []).filter((a) => !tipo || a.tipo === tipo);
   return (
     <>
-      <Titulo
-        titulo="Radar de inteligência"
-        sub={`Alertas e pendências recalculados diariamente, cruzando CS, cobertura, utilização e cancelamentos. Última geração: ${dataHoraBR(q.data?.[0]?.gerado_em)}.`}
-      />
+      {!semTitulo && (
+        <Titulo
+          titulo="Radar de inteligência"
+          sub={`Alertas e pendências recalculados diariamente, cruzando CS, cobertura, utilização e cancelamentos. Última geração: ${dataHoraBR(q.data?.[0]?.gerado_em)}.`}
+        />
+      )}
       <div className="mb-5 grid grid-cols-2 gap-4 xl:grid-cols-3">
         {(Object.entries(TIPO) as [DcsAlerta["tipo"], [string, Tom]][]).map(([k, [rot]]) => (
           <button
