@@ -9,6 +9,7 @@ import {
   Bell,
   ClipboardList,
   Columns3,
+  Eye,
   ExternalLink,
   LayoutGrid,
   Layers,
@@ -23,6 +24,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import {
   SeloAcompanhamento,
   SeloUtilizacao,
@@ -33,11 +35,11 @@ import * as SU from "@/lib/dcs/semuso";
 import type { DcsUtilizacao } from "@/lib/dcs/db";
 import { prioridadeCliente, type Prioridade as PriOp } from "@/lib/dcs/prioridade";
 import { agruparPorStatus, COLUNAS_KANBAN_CARTEIRA } from "@/lib/dcs/carteira-kanban";
-import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import {
   useAcessoDcs,
   useAnalistas,
   useAtribuirAnalise,
+  useCliente,
   useConfig,
   useDestinosAnalise,
   useUtilizacao,
@@ -49,7 +51,7 @@ import {
 import type { DcsPipelineOnboarding } from "@/lib/dcs/db";
 import { nomeEtapaOnboarding, ETAPA_CANCELAMENTO_ONBOARDING } from "@/lib/dcs/onboarding";
 import { artefato as A, type StatusCobertura } from "@/lib/dcs/motor";
-import { Alertas } from "./alertas";
+import { Alertas, TIPO as TIPO_ALERTA, detalhe as detalheAlerta } from "./alertas";
 import { Planos } from "./planos";
 import {
   cx,
@@ -108,6 +110,8 @@ type Ctx = {
   uso: Map<string, DcsUtilizacao>;
   pri: Map<string, PriOp>;
   onb: Map<number, DcsPipelineOnboarding[]>;
+  /** Etapa 6 (redesenho): abre o painel lateral rápido do Cliente 360 sem sair da Carteira. */
+  abrirPreview: (key: string) => void;
 };
 const onboardingAtivo = (l: LinhaCarteira, c: Ctx) =>
   (l.c.org_id ? c.onb.get(l.c.org_id) : undefined)?.[0];
@@ -130,8 +134,17 @@ const COLUNAS: Coluna[] = [
     rotulo: "Cliente",
     fixa: true,
     ordem: (a, b) => a.c.nome.localeCompare(b.c.nome),
-    celula: (l) => (
-      <>
+    celula: (l, c) => (
+      <span className="inline-flex items-center gap-1.5">
+        <button
+          type="button"
+          onClick={() => c.abrirPreview(l.c.key)}
+          title="Visualização rápida"
+          aria-label={`Visualização rápida de ${l.c.nome}`}
+          className="text-muted-foreground hover:text-primary"
+        >
+          <Eye className="h-3.5 w-3.5" />
+        </button>
         <Link
           to="/dcs/cliente/$key"
           params={{ key: l.c.key }}
@@ -147,7 +160,7 @@ const COLUNAS: Coluna[] = [
           </Selo>
         )}
         {!l.c.ativo && <span className="ml-1 text-xs text-muted-foreground">(inativo)</span>}
-      </>
+      </span>
     ),
     csv: (l) => l.c.nome,
   },
@@ -413,12 +426,16 @@ function Carteira() {
       (q.data ?? []).map((l) => [l.c.key, prioridadeCliente(l, usoMap.get(l.c.key), hoje, pesos)]),
     );
   }, [q.data, usoMap, conf.data]);
+  // Etapa 6 (redesenho): painel lateral rápido do Cliente 360, aberto pelo ícone de olho na
+  // coluna Cliente (Lista) ou pelo mesmo ícone nos cards do Kanban — sem sair da Carteira.
+  const [preview, setPreview] = useState<string | null>(null);
   const ctx: Ctx = {
     fin,
     nomes: nomes.data ?? new Map(),
     uso: usoMap,
     pri: priMap,
     onb: onb.data ?? new Map(),
+    abrirPreview: setPreview,
   };
   // Ordem padrão: atenção (prioridade operacional, sem valores). Valor só como coluna para quem tem permissão.
   const [ordem, setOrdem] = useState<{ id: string; inv: boolean }>({ id: "atencao", inv: false });
@@ -807,7 +824,7 @@ function Carteira() {
             vazio={!q.isLoading && !linhas.length && "Nenhum cliente encontrado com esses filtros."}
           >
             {modo === "kanban" ? (
-              <KanbanCarteira linhas={kanban} fin={fin} />
+              <KanbanCarteira linhas={kanban} fin={fin} abrirPreview={setPreview} />
             ) : (
               <>
                 {admin && sel.size > 0 && (
@@ -997,6 +1014,7 @@ function Carteira() {
           </Estado>
         </>
       )}
+      <PainelCliente360 clienteKey={preview} fechar={() => setPreview(null)} fin={fin} />
     </>
   );
 }
@@ -1006,9 +1024,11 @@ const FragmentoGrupo = ({ children }: { children: ReactNode }) => <>{children}</
 function KanbanCarteira({
   linhas,
   fin,
+  abrirPreview,
 }: {
   linhas: Record<StatusAnalise, LinhaCarteira[]>;
   fin: boolean;
+  abrirPreview: (key: string) => void;
 }) {
   return (
     <div className="grid grid-cols-1 gap-4 overflow-x-auto pb-2 sm:grid-cols-2 xl:grid-cols-4">
@@ -1025,24 +1045,33 @@ function KanbanCarteira({
             <div className="flex max-h-[calc(100dvh-340px)] flex-col gap-2 overflow-y-auto p-2">
               {ls.length ? (
                 ls.map((l) => (
-                  <Link
+                  <div
                     key={l.c.key}
-                    to="/dcs/cliente/$key"
-                    params={{ key: l.c.key }}
-                    className="rounded-lg border bg-card p-2.5 text-sm shadow-[var(--glow-sm)] hover:border-primary/40"
+                    className="group relative rounded-lg border bg-card p-2.5 text-sm shadow-[var(--glow-sm)] hover:border-primary/40"
                   >
-                    <p className="truncate font-medium">{l.c.nome}</p>
-                    <p className="truncate text-xs text-muted-foreground">
-                      {l.c.owner_nome ?? "Sem responsável"}
-                    </p>
-                    <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                      <SeloCobertura k={l.cobStatus.k} />
-                      {l.maxPrioridade && <SeloPrioridade p={l.maxPrioridade} />}
-                      {fin && l.mrr != null && (
-                        <span className="text-xs text-muted-foreground">{moeda(l.mrr)}</span>
-                      )}
-                    </div>
-                  </Link>
+                    <button
+                      type="button"
+                      onClick={() => abrirPreview(l.c.key)}
+                      title="Visualização rápida"
+                      aria-label={`Visualização rápida de ${l.c.nome}`}
+                      className="absolute right-2 top-2 text-muted-foreground opacity-0 hover:text-primary group-hover:opacity-100"
+                    >
+                      <Eye className="h-3.5 w-3.5" />
+                    </button>
+                    <Link to="/dcs/cliente/$key" params={{ key: l.c.key }} className="block pr-5">
+                      <p className="truncate font-medium">{l.c.nome}</p>
+                      <p className="truncate text-xs text-muted-foreground">
+                        {l.c.owner_nome ?? "Sem responsável"}
+                      </p>
+                      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                        <SeloCobertura k={l.cobStatus.k} />
+                        {l.maxPrioridade && <SeloPrioridade p={l.maxPrioridade} />}
+                        {fin && l.mrr != null && (
+                          <span className="text-xs text-muted-foreground">{moeda(l.mrr)}</span>
+                        )}
+                      </div>
+                    </Link>
+                  </div>
                 ))
               ) : (
                 <p className="px-1 py-6 text-center text-xs text-muted-foreground">
@@ -1082,6 +1111,150 @@ export function Filtro({
 }
 
 const hojeSP = () => new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
+
+/**
+ * Etapa 6 (redesenho, 28/11/2026): painel lateral rápido do Cliente 360, aberto pela Carteira
+ * (Lista ou Kanban) sem navegar para fora. Mostra leitura essencial e ações básicas; não duplica
+ * a ficha inteira — para diagnóstico, plano de ação completo, relacionamento etc., o link "Abrir
+ * ficha completa" continua sendo o caminho certo.
+ */
+function PainelCliente360({
+  clienteKey,
+  fechar,
+  fin,
+}: {
+  clienteKey: string | null;
+  fechar: () => void;
+  fin: boolean;
+}) {
+  const q = useCliente(clienteKey ?? "");
+  const dados = clienteKey ? q.data : undefined;
+  const acoesAbertas = (dados?.acoes ?? []).filter(
+    (a) => !a.obsoleta && !["implementado", "nao_aprovado"].includes(a.status),
+  );
+  return (
+    <Sheet open={!!clienteKey} onOpenChange={(o) => !o && fechar()}>
+      <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-md">
+        {!clienteKey ? null : q.isLoading ? (
+          <p className="mt-6 text-sm text-muted-foreground">Carregando…</p>
+        ) : !dados?.cliente ? (
+          <p className="mt-6 text-sm text-muted-foreground">Cliente não encontrado.</p>
+        ) : (
+          <div className="mt-2 space-y-4">
+            <div>
+              <SheetTitle className="pr-6 text-base">{dados.cliente.nome}</SheetTitle>
+              <p className="mt-1 text-sm text-muted-foreground">
+                {dados.cliente.owner_nome ?? "Sem responsável"} ·{" "}
+                {(A.STAGES as Record<number, string>)[dados.cliente.stage_id]?.trim()}
+                {dados.cliente.codigo && ` · Código ${dados.cliente.codigo}`}
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Link
+                to="/dcs/cliente/$key"
+                params={{ key: clienteKey }}
+                onClick={fechar}
+                className="inline-flex h-9 items-center rounded-lg bg-primary px-3 text-sm font-medium text-primary-foreground hover:bg-primary-hover"
+              >
+                Abrir ficha completa →
+              </Link>
+              <a
+                href={pipedriveDeal(dados.cliente.deal_id)}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-sm hover:border-primary"
+              >
+                <ExternalLink className="h-3.5 w-3.5" /> Pipedrive
+              </a>
+            </div>
+            <dl className="grid grid-cols-2 gap-3 rounded-lg bg-surface-2 p-3 text-sm">
+              <div>
+                <dt className="text-xs text-muted-foreground">Índice</dt>
+                <dd className="mt-0.5">
+                  {dados.diagnosticos[0]?.status === "concluido" ? (
+                    <Indice valor={dados.diagnosticos[0].indice} />
+                  ) : (
+                    <span className="text-muted-foreground">
+                      {dados.diagnosticos[0] ? "Em análise" : "Sem diagnóstico"}
+                    </span>
+                  )}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs text-muted-foreground">Valor</dt>
+                <dd className="mt-0.5 font-medium">{fin ? moeda(dados.mrr) : "Restrito"}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-muted-foreground">Último contato</dt>
+                <dd className="mt-0.5 font-medium">
+                  {dataBR(dados.cobertura?.data_contato_efetivo)}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs text-muted-foreground">Próximo contato</dt>
+                <dd className="mt-0.5 font-medium">{dataBR(dados.cobertura?.proximo?.date)}</dd>
+              </div>
+            </dl>
+            <div>
+              <h3 className="mb-1.5 text-sm font-semibold">
+                Oportunidades em aberto ({acoesAbertas.length})
+              </h3>
+              {acoesAbertas.length ? (
+                <ul className="space-y-1.5 text-sm">
+                  {acoesAbertas.slice(0, 3).map((a) => (
+                    <li key={a.id} className="flex items-start gap-1.5">
+                      <SeloPrioridade p={a.prioridade} />
+                      <span className="min-w-0 truncate">{a.acao}</span>
+                    </li>
+                  ))}
+                  {acoesAbertas.length > 3 && (
+                    <li className="text-xs text-muted-foreground">
+                      e mais {acoesAbertas.length - 3}…
+                    </li>
+                  )}
+                </ul>
+              ) : (
+                <p className="text-sm text-muted-foreground">Nenhuma ação em aberto.</p>
+              )}
+            </div>
+            {dados.riscos.length > 0 && (
+              <div>
+                <h3 className="mb-1.5 text-sm font-semibold">Riscos ({dados.riscos.length})</h3>
+                <ul className="space-y-1.5 text-sm">
+                  {dados.riscos.slice(0, 3).map((r) => (
+                    <li key={r.id}>
+                      <Selo tom={TIPO_ALERTA[r.tipo][1]}>{TIPO_ALERTA[r.tipo][0]}</Selo>
+                      <p className="mt-0.5 text-xs text-muted-foreground">{detalheAlerta(r)}</p>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            <div className="border-t pt-3">
+              <AcoesAnalise
+                clienteKey={clienteKey}
+                clienteNome={dados.cliente.nome}
+                ativo={dados.cliente.ativo}
+                status={
+                  !dados.diagnosticos[0]
+                    ? "aguardando"
+                    : dados.diagnosticos[0].status === "em_analise"
+                      ? "em_andamento"
+                      : "concluido"
+                }
+                diag={dados.diagnosticos[0] ?? null}
+                aoAbrirAba={() => {
+                  fechar();
+                }}
+                utilizacao={{ atual: null, ownerId: dados.cliente.owner_id, mrr: dados.mrr }}
+              />
+            </div>
+          </div>
+        )}
+      </SheetContent>
+    </Sheet>
+  );
+}
 
 /** Visão "Contas sem utilização" (§10): fila de monitoramento ordenada por urgência da revisão. */
 function ContasSemUso({
