@@ -1,5 +1,7 @@
 # Status do projeto
 
+**28/11/2026 — Correção pontual de compilação do redesenho UX:** o indicador de cancelamentos da Visão geral passa explicitamente o tom neutro quando não há cancelamentos, em vez de `undefined`, respeitando `exactOptionalPropertyTypes`. Sem alterações em regras, motor, banco ou integrações.
+
 **19/11/2026 12h — Beta 1.1 PUBLICADO** em https://csdinamize.lovable.app (deploy Lovable `79b0f1c4`, commit `95068de`), com aprovação do Vinícius.
 Vínculo duplicado com o Pipedrive removido da conta secundária (auditado). Repositório GitHub ainda público: a mudança para privado
 precisa ser feita pelo dono no GitHub (o ambiente bloqueia escrita de configurações e o Chrome está em outra conta).

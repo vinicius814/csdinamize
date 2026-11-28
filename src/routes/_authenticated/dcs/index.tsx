@@ -197,7 +197,7 @@ function VisaoGeral() {
           <Kpi
             rotulo="Cancelamentos (30 dias)"
             valor={cancelamentos30d}
-            tom={cancelamentos30d > 0 ? "aviso" : undefined}
+            tom={cancelamentos30d > 0 ? "aviso" : "neutro"}
             to="/dcs/cancelamentos"
           />
         </div>
