@@ -8,8 +8,16 @@
  * Exportado também como componente (não só como rota): a partir do redesenho de navegação,
  * este Radar passou a ser reaproveitado como um dos modos da Carteira de clientes
  * (ver carteira.tsx), além de continuar funcionando como rota própria para compatibilidade.
+ *
+ * Correção pós-homologação (28/11/2026): a versão embutida (usada pela Carteira) NÃO pode
+ * chamar Route.useSearch()/useNavigate() desta rota — eles só resolvem quando /dcs/alertas está
+ * de fato ativa na navegação, e quebravam a página inteira ao abrir o modo Radar dentro de
+ * /dcs/carteira ("Could not find an active match from /_authenticated/dcs/alertas"). O filtro de
+ * tipo agora é só um valor + função passados por fora: a rota própria usa a URL (preserva o link
+ * do sino de notificações); a versão embutida usa estado local, sem depender da rota de todo.
  */
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { useState } from "react";
 import { useAlertas } from "@/lib/dcs/dados";
 import type { DcsAlerta } from "@/lib/dcs/db";
 import {
@@ -30,7 +38,7 @@ export const Route = createFileRoute("/_authenticated/dcs/alertas")({
   validateSearch: (x: Record<string, unknown>): { tipo?: string | undefined } => ({
     tipo: typeof x["tipo"] === "string" && x["tipo"] ? x["tipo"] : undefined,
   }),
-  component: Alertas,
+  component: AlertasRota,
 });
 
 export const TIPO: Record<DcsAlerta["tipo"], [string, Tom]> = {
@@ -52,15 +60,35 @@ const ACAO_SUGERIDA: Record<DcsAlerta["tipo"], string> = {
   cancelamento_recente: "Validar motivo com o comercial e registrar aprendizado de retenção",
 };
 
+/** Componente da rota própria /dcs/alertas: o filtro de tipo vive na URL (preserva links externos, ex.: o sino de notificações). */
+function AlertasRota() {
+  const busca = Route.useSearch();
+  const nav = Route.useNavigate();
+  const tipo = busca.tipo ?? "";
+  const setTipo = (t: string) => void nav({ search: { tipo: t || undefined }, replace: true });
+  return <AlertasConteudo tipo={tipo} setTipo={setTipo} />;
+}
+
 /**
- * @param semTitulo Omite o cabeçalho "Radar de inteligência" (usado quando embutido como modo
- * dentro de outra tela, que já tem seu próprio título — ex.: Carteira de clientes).
+ * Versão embutida (usada pela Carteira, modo Radar): filtro em estado local, sem nenhuma
+ * dependência da rota /dcs/alertas — funciona mesmo quando /dcs/carteira é a rota ativa.
+ * @param semTitulo Omite o cabeçalho "Radar de inteligência" (a tela que embute já tem o seu).
  */
 export function Alertas({ semTitulo }: { semTitulo?: boolean } = {}) {
+  const [tipo, setTipo] = useState("");
+  return <AlertasConteudo semTitulo={semTitulo} tipo={tipo} setTipo={setTipo} />;
+}
+
+function AlertasConteudo({
+  semTitulo,
+  tipo,
+  setTipo,
+}: {
+  semTitulo?: boolean;
+  tipo: string;
+  setTipo: (t: string) => void;
+}) {
   const q = useAlertas();
-  const tipo = Route.useSearch().tipo ?? "";
-  const nav = Route.useNavigate();
-  const setTipo = (t: string) => void nav({ search: { tipo: t || undefined }, replace: true });
   const lista = (q.data ?? []).filter((a) => !tipo || a.tipo === tipo);
   return (
     <>
