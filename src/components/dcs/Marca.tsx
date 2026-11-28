@@ -50,9 +50,10 @@ export function Marca({
           className="block h-auto w-full object-contain"
         />
       </span>
-      <span className="flex min-w-0 flex-col items-start">
+      <span className="flex min-w-0 max-w-32 flex-col items-start pr-3">
         <SeloBeta escuro={escuro} />
         <span
+          title={sub}
           className={`block max-w-full truncate text-xs ${escuro ? "text-white/70" : "text-muted-foreground"}`}
         >
           {sub}
