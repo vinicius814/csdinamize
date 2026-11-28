@@ -15,6 +15,7 @@ import {
   hojeSP,
   toDiag,
   useAcessoDcs,
+  useAtividades,
   useAtualizarAcao,
   useCliente,
   useConfig,
@@ -302,11 +303,11 @@ function Cliente() {
                   ["diagnostico", "Diagnóstico"],
                   [
                     "plano",
-                    `Plano de ação (${dados.acoes.filter((a) => !a.obsoleta && !["implementado", "nao_aprovado"].includes(a.status)).length})`,
+                    `Oportunidades (${dados.acoes.filter((a) => !a.obsoleta && !["implementado", "nao_aprovado"].includes(a.status)).length})`,
                   ],
-                  ["notas", "Notas e registros"],
+                  ["notas", "Relacionamento"],
                   ["evolucao", "Evolução"],
-                  ["mensagens", "Comunicação"],
+                  ["mensagens", "Mensagens sugeridas"],
                   ["historico", `Histórico (${dados.diagnosticos.length})`],
                 ] as [Aba, string][]
               ).map(([k, r]) => (
@@ -429,7 +430,7 @@ function Cliente() {
             ))}
 
           {aba === "plano" && <Plano clienteKey={key} acoes={dados.acoes} />}
-          {aba === "notas" && <NotasCliente clienteKey={key} />}
+          {aba === "notas" && <Relacionamento clienteKey={key} />}
           {aba === "evolucao" && (
             <Evolucao nome={dados.cliente.nome} diags={dados.diagnosticos} acoes={dados.acoes} />
           )}
@@ -677,16 +678,26 @@ const STATUS_NOTA: Record<string, [string, Tom]> = {
 };
 
 /**
- * Notas e registros (D51, 25/11/2026): o analista escreve uma nota de texto livre sobre o
- * cliente; ela fica salva na hora (histórico com status) e represada como job
- * `pipedrive_nota_manual` — só sai para o Pipedrive no próximo clique em "Atualizar carteira"
- * (Integrações), igual ao que já acontece com os diagnósticos concluídos (D42). Nenhuma nota
- * é enviada automaticamente.
+ * Relacionamento (Etapa 7 do redesenho, 28/11/2026 — antes "Notas e registros", D51): reúne o
+ * histórico real de contato com o cliente — atividades do Pipedrive (dcs_atividades, mesma fonte
+ * da central de Atividades) e as notas manuais registradas por aqui — em vez de ficar espalhado
+ * em abas separadas. A nota de texto livre continua funcionando exatamente como no D51: salva na
+ * hora, com histórico e status, represada como job até o próximo "Atualizar carteira".
  */
-function NotasCliente({ clienteKey }: { clienteKey: string }) {
+function Relacionamento({ clienteKey }: { clienteKey: string }) {
   const notas = useNotasCliente(clienteKey);
   const criar = useRegistrarNota(clienteKey);
+  const todasAtividades = useAtividades();
   const [texto, setTexto] = useState("");
+  const hoje = hojeSP();
+  const atividades = useMemo(
+    () =>
+      (todasAtividades.data ?? [])
+        .filter((a) => a.cliente_key === clienteKey)
+        .sort((a, b) => (b.data ?? "").localeCompare(a.data ?? "")),
+    [todasAtividades.data, clienteKey],
+  );
+  const proxima = useMemo(() => atividades.find((a) => !!a.data && a.data >= hoje), [atividades, hoje]);
   const enviar = () => {
     const t = texto.trim();
     if (!t) return;
@@ -700,6 +711,13 @@ function NotasCliente({ clienteKey }: { clienteKey: string }) {
   };
   return (
     <div className="space-y-4">
+      {proxima && (
+        <div className="rounded-lg border border-sky-200 bg-sky-50 px-4 py-2.5 text-sm text-sky-900">
+          Próximo compromisso: <strong>{proxima.assunto ?? proxima.tipo ?? "Atividade"}</strong> em{" "}
+          {dataBR(proxima.data)}
+          {proxima.owner_nome && ` · ${proxima.owner_nome}`}
+        </div>
+      )}
       <Painel titulo="Nova nota">
         <div className="space-y-2">
           <Textarea
@@ -719,7 +737,7 @@ function NotasCliente({ clienteKey }: { clienteKey: string }) {
           </div>
         </div>
       </Painel>
-      <Painel titulo={`Histórico (${notas.data?.length ?? 0})`} semPadding>
+      <Painel titulo={`Notas (${notas.data?.length ?? 0})`} semPadding>
         {!notas.data || notas.data.length === 0 ? (
           <p className="p-4 text-sm text-muted-foreground">Nenhuma nota registrada ainda.</p>
         ) : (
@@ -739,6 +757,48 @@ function NotasCliente({ clienteKey }: { clienteKey: string }) {
                 </li>
               );
             })}
+          </ul>
+        )}
+      </Painel>
+      <Painel
+        titulo={`Atividades do Pipedrive (${atividades.length})`}
+        sub="Mesma fonte da central de Atividades e pendências — real, não estimada."
+        semPadding
+      >
+        {todasAtividades.isLoading ? (
+          <p className="p-4 text-sm text-muted-foreground">Carregando…</p>
+        ) : !atividades.length ? (
+          <p className="p-4 text-sm text-muted-foreground">
+            Nenhuma atividade sincronizada do Pipedrive para este cliente.
+          </p>
+        ) : (
+          <ul className="max-h-96 divide-y overflow-y-auto">
+            {atividades.slice(0, 30).map((a) => {
+              const futura = !!a.data && a.data >= hoje;
+              return (
+                <li key={a.id} className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm">
+                  <div className="min-w-0">
+                    <p className="truncate font-medium">{a.assunto ?? a.tipo ?? "Atividade"}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {a.tipo ?? "—"} · {a.owner_nome ?? "Sem responsável"}
+                    </p>
+                  </div>
+                  <span
+                    className={cx(
+                      "shrink-0 text-xs tabular-nums",
+                      futura ? "text-sky-700" : "text-muted-foreground",
+                    )}
+                  >
+                    {dataBR(a.data)}
+                  </span>
+                </li>
+              );
+            })}
+            {atividades.length > 30 && (
+              <li className="px-4 py-2 text-xs text-muted-foreground">
+                Mostrando as 30 mais recentes de {atividades.length}.
+              </li>
+            )}
           </ul>
         )}
       </Painel>
@@ -904,6 +964,10 @@ function Mensagens({
     void navigator.clipboard.writeText(t).then(() => toast.success("Copiado"));
   return (
     <div className="grid gap-4 lg:grid-cols-2">
+      <p className="text-sm text-muted-foreground lg:col-span-2">
+        Texto sugerido a partir do diagnóstico — não é um histórico de mensagens reais trocadas
+        com o cliente. Revise e ajuste antes de enviar por fora do Dinamize CS.
+      </p>
       <Painel
         titulo="WhatsApp"
         acao={
@@ -929,10 +993,6 @@ function Mensagens({
       >
         <Textarea key={`e${variacao}`} rows={14} defaultValue={msg.email} />
       </Painel>
-      <p className="text-xs text-muted-foreground lg:col-span-2">
-        Mensagens geradas por regras a partir do diagnóstico. Revise antes de enviar — nada é
-        enviado automaticamente.
-      </p>
     </div>
   );
 }
