@@ -6,6 +6,8 @@ import { mensagemErro } from "@/lib/dcs/db";
 import {
   ArrowDown,
   ArrowUp,
+  Bell,
+  ClipboardList,
   Columns3,
   ExternalLink,
   LayoutGrid,
@@ -47,6 +49,8 @@ import {
 import type { DcsPipelineOnboarding } from "@/lib/dcs/db";
 import { nomeEtapaOnboarding, ETAPA_CANCELAMENTO_ONBOARDING } from "@/lib/dcs/onboarding";
 import { artefato as A, type StatusCobertura } from "@/lib/dcs/motor";
+import { Alertas } from "./alertas";
+import { Planos } from "./planos";
 import {
   cx,
   dataBR,
@@ -384,6 +388,12 @@ const PADRAO = [
 ];
 const CHAVE_COLS = "dcs:carteira-colunas";
 const CHAVE_MODO = "dcs:carteira-modo";
+/**
+ * Redesenho de UX (Etapa 5): a Carteira passa a ter 4 modos. Radar e Oportunidades reaproveitam
+ * integralmente as telas que já existiam como rotas próprias (/dcs/alertas, /dcs/planos — ainda
+ * preservadas por compatibilidade), só embutidas aqui sem o título duplicado.
+ */
+type Modo = "lista" | "kanban" | "radar" | "oportunidades";
 
 function Carteira() {
   const busca = Route.useSearch();
@@ -414,9 +424,7 @@ function Carteira() {
   const [ordem, setOrdem] = useState<{ id: string; inv: boolean }>({ id: "atencao", inv: false });
   const [visiveis, setVisiveis] = useState<string[]>(PADRAO);
   const [agrupar, setAgrupar] = useState(false);
-  // D46 (25/11/2026): segunda forma de ver a carteira, ao lado da tabela — board por status de
-  // análise. Reaproveita as mesmas linhas já filtradas/ordenadas; sem paginação nem seleção em lote.
-  const [modo, setModo] = useState<"lista" | "kanban">("lista");
+  const [modo, setModo] = useState<Modo>("lista");
   const [pagina, setPagina] = useState(0);
   // Ações em lote (admin): apenas atribuição de análises ainda não iniciadas. Nada é concluído em massa.
   const admin = acesso.data?.perfil === "admin";
@@ -466,7 +474,8 @@ function Carteira() {
       /* padrão */
     }
     try {
-      if (localStorage.getItem(CHAVE_MODO) === "kanban") setModo("kanban");
+      const m = localStorage.getItem(CHAVE_MODO);
+      if (m === "kanban" || m === "radar" || m === "oportunidades") setModo(m);
     } catch {
       /* padrão */
     }
@@ -494,7 +503,7 @@ function Carteira() {
       /* sem armazenamento */
     }
   };
-  const alternarModo = (m: "lista" | "kanban") => {
+  const alternarModo = (m: Modo) => {
     setModo(m);
     try {
       localStorage.setItem(CHAVE_MODO, m);
@@ -556,12 +565,17 @@ function Carteira() {
   const kanban = useMemo(() => agruparPorStatus(linhas), [linhas]);
 
   const ordenar = (id: string) => setOrdem((o) => ({ id, inv: o.id === id ? !o.inv : false }));
+  const modoExtra = modo === "radar" || modo === "oportunidades";
 
   return (
     <>
       <Titulo
         titulo="Carteira de clientes"
-        sub={`${linhas.length} cliente(s)${fin && linhas.length ? ` · ${moeda(total)} em valor registrado no Pipedrive` : ""}`}
+        sub={
+          modoExtra
+            ? undefined
+            : `${linhas.length} cliente(s)${fin && linhas.length ? ` · ${moeda(total)} em valor registrado no Pipedrive` : ""}`
+        }
         acao={
           busca.visao === "sem_uso" ? undefined : (
             <>
@@ -591,6 +605,30 @@ function Carteira() {
                   )}
                 >
                   <LayoutGrid className="h-4 w-4" /> Kanban
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={modo === "radar"}
+                  onClick={() => alternarModo("radar")}
+                  className={cx(
+                    "inline-flex h-8 items-center gap-1.5 rounded-md px-2.5",
+                    modo === "radar" ? "bg-primary-soft text-primary" : "text-muted-foreground",
+                  )}
+                >
+                  <Bell className="h-4 w-4" /> Radar
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={modo === "oportunidades"}
+                  onClick={() => alternarModo("oportunidades")}
+                  className={cx(
+                    "inline-flex h-8 items-center gap-1.5 rounded-md px-2.5",
+                    modo === "oportunidades"
+                      ? "bg-primary-soft text-primary"
+                      : "text-muted-foreground",
+                  )}
+                >
+                  <ClipboardList className="h-4 w-4" /> Oportunidades
                 </button>
               </div>
               {modo === "lista" && (
@@ -633,33 +671,39 @@ function Carteira() {
           )
         }
       />
-      <div className="dcs-tabela mb-4 border-b" role="tablist" aria-label="Visões da carteira">
-        <div className="flex min-w-max gap-1" data-tour="aba-semuso">
-          {(
-            [
-              [undefined, "Todos os clientes"],
-              ["sem_uso", `Contas sem utilização (${nSemUso})`],
-            ] as const
-          ).map(([v, r]) => (
-            <button
-              key={r}
-              type="button"
-              role="tab"
-              aria-selected={busca.visao === v}
-              onClick={() => set({ visao: v })}
-              className={cx(
-                "-mb-px border-b-2 px-3 py-2 text-sm",
-                busca.visao === v
-                  ? "border-primary font-medium text-primary"
-                  : "border-transparent text-muted-foreground hover:text-foreground",
-              )}
-            >
-              {r}
-            </button>
-          ))}
+      {!modoExtra && (
+        <div className="dcs-tabela mb-4 border-b" role="tablist" aria-label="Visões da carteira">
+          <div className="flex min-w-max gap-1" data-tour="aba-semuso">
+            {(
+              [
+                [undefined, "Todos os clientes"],
+                ["sem_uso", `Contas sem utilização (${nSemUso})`],
+              ] as const
+            ).map(([v, r]) => (
+              <button
+                key={r}
+                type="button"
+                role="tab"
+                aria-selected={busca.visao === v}
+                onClick={() => set({ visao: v })}
+                className={cx(
+                  "-mb-px border-b-2 px-3 py-2 text-sm",
+                  busca.visao === v
+                    ? "border-primary font-medium text-primary"
+                    : "border-transparent text-muted-foreground hover:text-foreground",
+                )}
+              >
+                {r}
+              </button>
+            ))}
+          </div>
         </div>
-      </div>
-      {busca.visao === "sem_uso" ? (
+      )}
+      {modo === "radar" ? (
+        <Alertas semTitulo />
+      ) : modo === "oportunidades" ? (
+        <Planos semTitulo />
+      ) : busca.visao === "sem_uso" ? (
         <ContasSemUso
           linhas={q.data ?? []}
           uso={usoMap}
