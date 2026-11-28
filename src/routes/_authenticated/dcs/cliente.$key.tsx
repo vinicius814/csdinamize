@@ -16,12 +16,15 @@ import {
   toDiag,
   useAcessoDcs,
   useAtividades,
+  useAtividadesManuais,
   useAtualizarAcao,
   useCliente,
   useConfig,
+  useCriarAtividadeManual,
   useIniciarAnalise,
   useNotasCliente,
   useRegistrarNota,
+  useTiposAtividade,
 } from "@/lib/dcs/dados";
 import { useAnalistas, useUtilizacao, useCarteira } from "@/lib/dcs/dados";
 import { proximoElegivel } from "@/lib/dcs/fila";
@@ -666,7 +669,7 @@ function LinhaAcao({
   );
 }
 
-/** Status de envio da nota ao Pipedrive (D51): represada até o próximo "Atualizar carteira". */
+/** Status de envio da nota/atividade ao Pipedrive (D51/Etapa 12): represada até o próximo "Atualizar carteira". */
 const STATUS_NOTA: Record<string, [string, Tom]> = {
   aguardando_autorizacao: ["Aguardando Atualizar carteira", "aviso"],
   pendente: ["Na fila de envio", "info"],
@@ -680,15 +683,30 @@ const STATUS_NOTA: Record<string, [string, Tom]> = {
 /**
  * Relacionamento (Etapa 7 do redesenho, 28/11/2026 — antes "Notas e registros", D51): reúne o
  * histórico real de contato com o cliente — atividades do Pipedrive (dcs_atividades, mesma fonte
- * da central de Atividades) e as notas manuais registradas por aqui — em vez de ficar espalhado
- * em abas separadas. A nota de texto livre continua funcionando exatamente como no D51: salva na
- * hora, com histórico e status, represada como job até o próximo "Atualizar carteira".
+ * da central de Atividades), notas manuais e, agora (Etapa 12), criação de novas atividades para
+ * o Pipedrive — em vez de ficar espalhado em abas separadas.
+ *
+ * IMPORTANTE sobre a nova atividade (Etapa 12): ela é salva aqui e represada como job, igual à
+ * nota — mas até o workflow n8n que processa esse tipo de job ser construído e autorizado a
+ * rodar, o status fica para sempre em "Aguardando Atualizar carteira". Isso é esperado: a
+ * funcionalidade já pode ser usada e testada sem nenhum risco de escrever de verdade no
+ * Pipedrive antes da hora (ver docs/GESTOR_MVP_STATUS.md).
  */
 function Relacionamento({ clienteKey }: { clienteKey: string }) {
   const notas = useNotasCliente(clienteKey);
   const criar = useRegistrarNota(clienteKey);
+  const ativManuais = useAtividadesManuais(clienteKey);
+  const criarAtiv = useCriarAtividadeManual(clienteKey);
+  const tipos = useTiposAtividade(true);
   const todasAtividades = useAtividades();
   const [texto, setTexto] = useState("");
+  const [novaAtiv, setNovaAtiv] = useState({
+    tipo: "",
+    assunto: "",
+    descricao: "",
+    data: hojeSP(),
+    hora: "",
+  });
   const hoje = hojeSP();
   const atividades = useMemo(
     () =>
@@ -709,6 +727,21 @@ function Relacionamento({ clienteKey }: { clienteKey: string }) {
       onError: (e) => toast.error(mensagemErro(e)),
     });
   };
+  const criarAtividade = () => {
+    if (!novaAtiv.tipo || !novaAtiv.assunto.trim() || !novaAtiv.data) return;
+    criarAtiv.mutate(
+      { ...novaAtiv, assunto: novaAtiv.assunto.trim() },
+      {
+        onSuccess: () => {
+          setNovaAtiv({ tipo: "", assunto: "", descricao: "", data: hojeSP(), hora: "" });
+          toast.success(
+            "Atividade registrada. Fica represada até o workflow de envio ao Pipedrive ser autorizado.",
+          );
+        },
+        onError: (e) => toast.error(mensagemErro(e)),
+      },
+    );
+  };
   return (
     <div className="space-y-4">
       {proxima && (
@@ -717,6 +750,87 @@ function Relacionamento({ clienteKey }: { clienteKey: string }) {
           {dataBR(proxima.data)}
           {proxima.owner_nome && ` · ${proxima.owner_nome}`}
         </div>
+      )}
+      <Painel titulo="Nova atividade">
+        <div className="space-y-2">
+          <div className="grid gap-2 sm:grid-cols-[1fr_1fr]">
+            <select
+              value={novaAtiv.tipo}
+              onChange={(e) => setNovaAtiv({ ...novaAtiv, tipo: e.target.value })}
+              className="h-9 rounded-md border bg-card px-2 text-sm"
+            >
+              <option value="">Tipo de atividade…</option>
+              {(tipos.data ?? []).map((t) => (
+                <option key={t.chave} value={t.chave}>
+                  {t.nome}
+                </option>
+              ))}
+            </select>
+            <input
+              value={novaAtiv.assunto}
+              onChange={(e) => setNovaAtiv({ ...novaAtiv, assunto: e.target.value })}
+              placeholder="Assunto"
+              className="h-9 rounded-md border bg-card px-2 text-sm"
+            />
+          </div>
+          <div className="grid gap-2 sm:grid-cols-[1fr_1fr]">
+            <input
+              type="date"
+              value={novaAtiv.data}
+              onChange={(e) => setNovaAtiv({ ...novaAtiv, data: e.target.value })}
+              className="h-9 rounded-md border bg-card px-2 text-sm"
+            />
+            <input
+              type="time"
+              value={novaAtiv.hora}
+              onChange={(e) => setNovaAtiv({ ...novaAtiv, hora: e.target.value })}
+              placeholder="Horário (opcional)"
+              className="h-9 rounded-md border bg-card px-2 text-sm"
+            />
+          </div>
+          <Textarea
+            rows={2}
+            placeholder="Descrição (opcional)"
+            value={novaAtiv.descricao}
+            onChange={(e) => setNovaAtiv({ ...novaAtiv, descricao: e.target.value })}
+          />
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs text-muted-foreground">
+              Fica represada aqui até o envio ao Pipedrive ser autorizado e ativado — ver status
+              abaixo.
+            </p>
+            <Button
+              size="sm"
+              disabled={!novaAtiv.tipo || !novaAtiv.assunto.trim() || !novaAtiv.data || criarAtiv.isPending}
+              onClick={criarAtividade}
+            >
+              Registrar
+            </Button>
+          </div>
+        </div>
+      </Painel>
+      {!!ativManuais.data?.length && (
+        <Painel titulo={`Atividades registradas aqui (${ativManuais.data.length})`} semPadding>
+          <ul className="divide-y">
+            {ativManuais.data.map((a) => {
+              const [rot, tom] = STATUS_NOTA[a.status] ?? [a.status, "neutro" as Tom];
+              return (
+                <li key={a.id} className="flex flex-col gap-1 px-4 py-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-sm font-medium">{a.assunto}</span>
+                    <Selo tom={tom}>{rot}</Selo>
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    {a.tipo} · {dataBR(a.data)}
+                    {a.hora && ` ${a.hora.slice(0, 5)}`} · {a.autor_nome ?? "Analista"}
+                  </p>
+                  {a.descricao && <p className="text-sm">{a.descricao}</p>}
+                  {a.erro && <p className="text-xs text-red-700">{a.erro}</p>}
+                </li>
+              );
+            })}
+          </ul>
+        </Painel>
       )}
       <Painel titulo="Nova nota">
         <div className="space-y-2">
