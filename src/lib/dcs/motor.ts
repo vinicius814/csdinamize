@@ -597,6 +597,12 @@ export function mensagemTemplate(f: ReturnType<typeof fatosMensagem>, variacao =
 
 /* ---------- Permissões (espelham o artefato; a autorização real está na RLS) ---------- */
 export type Perfil = "admin" | "cs" | "contas";
+/**
+ * 29/11/2026: "contas" ganhou acesso a "visao-geral" — com o menu reduzido a 5 itens (Etapa 3 do
+ * redesenho), esse perfil tinha ficado sem nenhum lugar para ver suas próprias prioridades
+ * (antes "Minhas análises"), já que "visao-geral" nunca tinha sido liberado para ele. "Gestão da
+ * equipe" dentro da Visão geral continua restrita a quem é admin (checado à parte, não pelo módulo).
+ */
 export const MODULOS_POR_PERFIL: Record<Perfil, string[]> = {
   admin: [
     "visao-geral",
@@ -628,7 +634,7 @@ export const MODULOS_POR_PERFIL: Record<Perfil, string[]> = {
     "assistente",
     "historico",
   ],
-  contas: ["carteira", "minhas-analises", "planos", "historico"],
+  contas: ["visao-geral", "carteira", "minhas-analises", "planos", "historico"],
 };
 export function podeVerCliente(
   p: { perfil: Perfil | null; carteiras: (string | number)[]; clientes: string[] },
