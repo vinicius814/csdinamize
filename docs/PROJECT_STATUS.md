@@ -1,5 +1,7 @@
 # Status do projeto
 
+**29/11/2026 — Correções pontuais mobile (390px):** seletor da Carteira em duas linhas e respostas do Diagnóstico abaixo das perguntas em telas estreitas; apresentação desktop preservada. Conferência simulada de ambas as telas sem cortes/sobreposições e compilação automática OK. Testes direcionados: 40 passaram; um teste existente do motor ainda espera excluir clientes não e-commerce, contrário à regra atual de segmento (motor e teste preservados, fora do escopo).
+
 **28/11/2026 — Tipagem de Radar e Oportunidades:** o parâmetro opcional `semTitulo` usa `false` por padrão nas versões embutidas, evitando repassar `undefined` com `exactOptionalPropertyTypes`. Sem mudança de comportamento, regras ou integrações.
 
 **28/11/2026 — Marca oficial:** arquivos originais obtidos da página de identidade visual e do pacote oficial Dinamize; Marca usa logo completo, monocromático em fundo escuro e lettering no menu recolhido, com proporções e área de respiro do manual. Favicon oficial aplicado. Sem mudanças na estrutura do menu, no formulário de login ou nas integrações.

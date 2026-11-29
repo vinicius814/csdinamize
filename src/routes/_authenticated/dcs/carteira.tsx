@@ -599,7 +599,7 @@ function Carteira() {
               <div
                 role="group"
                 aria-label="Modo de visualização"
-                className="inline-flex h-9 items-center rounded-lg border bg-card p-0.5 text-sm"
+                className="grid w-full min-w-0 grid-cols-2 items-center rounded-lg border bg-card p-0.5 text-sm sm:inline-flex sm:h-9 sm:w-auto"
               >
                 <button
                   type="button"

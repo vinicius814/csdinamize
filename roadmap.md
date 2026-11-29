@@ -1,4 +1,8 @@
 
+# Correções mobile DCS (29/11)
+- [x] Ajustar seletor da Carteira e respostas do Diagnóstico, sem outras mudanças de tela
+- [x] Confirmar compilação e repetir conferência simulada em 390px
+
 # Auditoria financeira CS (24/10)
 - [x] Confrontar 188 negócios candidatos, valores e cancelamentos com Pipedrive real
 - [x] Corrigir filtros e adicionar detalhamento reconciliável

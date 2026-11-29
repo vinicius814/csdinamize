@@ -683,7 +683,7 @@ function LinhaItem({
     );
   return (
     <div className="py-3">
-      <div className="flex flex-wrap items-start justify-between gap-2">
+      <div className="grid min-w-0 grid-cols-1 items-start gap-2 sm:flex sm:flex-wrap sm:justify-between">
         <button
           type="button"
           onClick={() => setAbertoManual(!aberto)}
@@ -694,7 +694,7 @@ function LinhaItem({
           ) : (
             <ChevronRight className="mt-0.5 h-4 w-4 shrink-0" />
           )}
-          <span>
+          <span className="min-w-0">
             {it.q}
             {it.e ? (
               <span className="ml-1.5 rounded bg-accent px-1 text-[10px] font-medium uppercase text-accent-foreground">
