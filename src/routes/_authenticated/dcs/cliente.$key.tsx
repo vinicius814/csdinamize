@@ -64,12 +64,19 @@ import {
   type Tom,
 } from "@/components/dcs/ui";
 
-type Aba = "diagnostico" | "plano" | "notas" | "evolucao" | "historico" | "mensagens";
+type Aba =
+  | "diagnostico"
+  | "plano"
+  | "notas"
+  | "onboarding"
+  | "evolucao"
+  | "historico"
+  | "mensagens";
 export const Route = createFileRoute("/_authenticated/dcs/cliente/$key")({
   validateSearch: (s: Record<string, unknown>): { aba?: Aba | undefined } => ({
-    aba: (["plano", "notas", "evolucao", "historico", "mensagens"] as const).find(
-      (a) => a === s["aba"],
-    ),
+    aba: (
+      ["plano", "notas", "onboarding", "evolucao", "historico", "mensagens"] as const
+    ).find((a) => a === s["aba"]),
   }),
   component: Cliente,
 });
@@ -154,6 +161,15 @@ function Cliente() {
                     {(A.STAGES as Record<number, string>)[dados.cliente.stage_id]?.trim()}
                   </span>
                   {!dados.cliente.ativo && <Selo tom="aviso">Inativo na carteira</Selo>}
+                  {dados.onboarding.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setAba("onboarding")}
+                      className="rounded-full bg-sky-100 px-2 py-0.5 text-xs font-medium text-sky-800 hover:bg-sky-200"
+                    >
+                      Em onboarding
+                    </button>
+                  )}
                 </div>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -231,7 +247,7 @@ function Cliente() {
               </Dado>
             </dl>
           </section>
-          <div className="mb-5 grid gap-4 lg:grid-cols-3">
+          <div className="mb-5 grid gap-4 lg:grid-cols-2">
             <Painel titulo="Negócios relacionados">
               {dados.cliente.deal_ids.length ? (
                 <ul className="space-y-1.5 text-sm">
@@ -254,9 +270,6 @@ function Cliente() {
               ) : (
                 <p className="text-sm text-muted-foreground">Sem negócios vinculados.</p>
               )}
-            </Painel>
-            <Painel titulo="Situação de onboarding">
-              <Onboarding360 negocios={dados.onboarding} />
             </Painel>
             <Painel titulo={`Riscos (${dados.riscos.length})`}>
               {dados.riscos.length ? (
@@ -309,6 +322,12 @@ function Cliente() {
                     `Oportunidades (${dados.acoes.filter((a) => !a.obsoleta && !["implementado", "nao_aprovado"].includes(a.status)).length})`,
                   ],
                   ["notas", "Relacionamento"],
+                  ...(dados.onboarding.length
+                    ? ([["onboarding", `Onboarding (${dados.onboarding.length})`]] as [
+                        Aba,
+                        string,
+                      ][])
+                    : []),
                   ["evolucao", "Evolução"],
                   ["mensagens", "Mensagens sugeridas"],
                   ["historico", `Histórico (${dados.diagnosticos.length})`],
@@ -434,6 +453,7 @@ function Cliente() {
 
           {aba === "plano" && <Plano clienteKey={key} acoes={dados.acoes} />}
           {aba === "notas" && <Relacionamento clienteKey={key} />}
+          {aba === "onboarding" && <OnboardingAba negocios={dados.onboarding} />}
           {aba === "evolucao" && (
             <Evolucao nome={dados.cliente.nome} diags={dados.diagnosticos} acoes={dados.acoes} />
           )}
@@ -452,11 +472,20 @@ const DICA_DADO: Record<string, Termo> = {
   "Próximo contato": "diasSemContato",
 };
 /**
- * Situação de onboarding: lê dcs_pipeline_onboarding (funil Pipedrive id 1) pela mesma
- * organização. O workflow de sincronização (n8n #13) ainda está inativo (aguardando credencial
- * manual — ver docs/GESTOR_MVP_STATUS.md), então até lá isto mostra corretamente "indisponível"
- * em vez de qualquer dado inventado.
+ * Onboarding (Etapa 7 do redesenho, 29/11/2026): virou aba própria, condicional — só aparece
+ * quando a organização tem negócio no funil Pipedrive id 1 (antes era um painel sempre fixo na
+ * ficha, mesmo para a maioria dos clientes que nunca tiveram onboarding). Lê
+ * dcs_pipeline_onboarding pela mesma organização; o workflow de sincronização (n8n #13) ainda
+ * está inativo (aguardando credencial manual — ver docs/GESTOR_MVP_STATUS.md), então até lá isto
+ * mostra corretamente "indisponível" em vez de qualquer dado inventado.
  */
+function OnboardingAba({ negocios }: { negocios: DcsPipelineOnboarding[] }) {
+  return (
+    <Painel titulo={`Negócios de onboarding (${negocios.length})`}>
+      <Onboarding360 negocios={negocios} />
+    </Painel>
+  );
+}
 function Onboarding360({ negocios }: { negocios: DcsPipelineOnboarding[] }) {
   if (!negocios.length)
     return (
