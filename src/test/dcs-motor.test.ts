@@ -194,9 +194,10 @@ describe("carteira", () => {
       mrr: 1500,
       dealId: 1,
       ownerName: "Vinicius Alves",
+      segmento: "ecommerce",
     });
   });
-  it("ignora não e-commerce, etapa cancelados e arquivados", () => {
+  it("D43 (25/11/2026): não e-commerce entra na carteira, classificado como 'geral' — só etapa cancelados e arquivados são excluídos", () => {
     const r = M.consolidarCarteira(
       [
         deal({ id: 3, custom_fields: { [A.F_SEG]: [{ id: 436 }] } }),
@@ -205,11 +206,13 @@ describe("carteira", () => {
       ],
       cfg,
     );
-    expect(Object.keys(r)).toEqual([]);
+    expect(Object.keys(r)).toEqual(["10"]);
+    expect(r["10"]!.segmento).toBe("geral");
   });
   it("etiqueta e-commerce também identifica", () => {
     const r = M.consolidarCarteira([deal({ custom_fields: {}, label_ids: [690] })], cfg);
     expect(Object.keys(r)).toEqual(["10"]);
+    expect(r["10"]!.segmento).toBe("ecommerce");
   });
   it("C4: valor ausente não vira zero", () => {
     const r = M.consolidarCarteira([deal({}), deal({ id: 2, value: null })], cfg);
