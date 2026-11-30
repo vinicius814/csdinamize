@@ -1095,7 +1095,12 @@ function MatrizAutomacoes({
   setCheck: (k: string, c: string, v: "s" | "n" | "") => void;
   v2: boolean;
 }) {
-  const [aberto, setAberto] = useState<string | null>(null);
+  // Etapa 8 (redesenho, 30/11/2026): cada linha agora segue a mesma regra de abertura automática
+  // dos itens simples (ver PRECISA_DETALHE) — abre sozinha quando o resultado precisa de contexto
+  // (Falha/Ausente/Melhorar), em vez de exigir sempre o clique manual em "Detalhes". Antes era um
+  // acordeão (só uma linha aberta por vez, nunca automático); agora cada linha tem sua própria
+  // escolha manual, igual ao padrão já usado em LinhaItem.
+  const [abertoManual, setAbertoManual] = useState<Record<string, boolean>>({});
   // v2: Implementada · Ativa · Funcional · Precisa melhorar · Resultado (relatório e janela saem da avaliação).
   const cols = (A.MATRIX_COLS as [string, string][]).filter(([k]) => !v2 || k !== "rel");
   return (
@@ -1134,6 +1139,7 @@ function MatrizAutomacoes({
             const dep = it.needs && !A.needsMet(it, valores);
             const win1 = (A.AUTO_WIN1 as string[]).includes(it.key);
             const ant = antes?.[it.key]?.s;
+            const abertoRow = abertoManual[it.key] ?? PRECISA_DETALHE.includes(st as M.Estado);
             return (
               <FragmentoLinha key={it.key}>
                 <tr className={cx("border-t align-middle", dep && "opacity-60")}>
@@ -1210,15 +1216,17 @@ function MatrizAutomacoes({
                   <td className="px-2 py-2 text-right">
                     <button
                       type="button"
-                      onClick={() => setAberto(aberto === it.key ? null : it.key)}
-                      aria-expanded={aberto === it.key}
+                      onClick={() =>
+                        setAbertoManual((m) => ({ ...m, [it.key]: !abertoRow }))
+                      }
+                      aria-expanded={abertoRow}
                       className="rounded-md border px-2 py-1 text-xs hover:border-primary hover:text-primary"
                     >
-                      {aberto === it.key ? "Fechar" : "Detalhes"}
+                      {abertoRow ? "Fechar" : "Detalhes"}
                     </button>
                   </td>
                 </tr>
-                {aberto === it.key && (
+                {abertoRow && (
                   <tr className="bg-surface-2/60">
                     <td colSpan={cols.length + (v2 ? 3 : 4)} className="px-3 pb-3">
                       <div className="mb-2 mt-2 flex flex-wrap items-center justify-between gap-2 text-xs">
