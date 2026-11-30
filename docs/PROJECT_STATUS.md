@@ -1,6 +1,89 @@
 # Status do projeto
 
-**29/11/2026 — Correções pontuais mobile (390px):** seletor da Carteira em duas linhas e respostas do Diagnóstico abaixo das perguntas em telas estreitas; apresentação desktop preservada. Conferência simulada de ambas as telas sem cortes/sobreposições e compilação automática OK. Testes direcionados: 40 passaram; um teste existente do motor ainda espera excluir clientes não e-commerce, contrário à regra atual de segmento (motor e teste preservados, fora do escopo).
+## 30/11/2026 — Redesenho de UX completo (Etapas 0–16 do prompt de redesenho): ~93% implementado e homologado
+
+Cobre todo o trabalho desde o D43 (25/11) até aqui: dedup do Pipedrive, publicação de testes do redesenho,
+homologação real (com bugs encontrados e corrigidos), auditoria de acessibilidade, e um workflow n8n em rascunho
+para atividades manuais. **Publicado em produção** (`csdinamize.lovable.app`) com aprovação do Vinícius a cada
+rodada. Build limpo, typecheck limpo, 310+ testes passando (verificado de forma independente do Lovable, via
+clone local, quando o workspace ficou sem créditos no meio de uma correção).
+
+### O que mudou de fato (não é só reorganização visual)
+- **Menu reduzido de ~16 para 5 itens**: Visão geral / Carteira de clientes / Onboarding / Atividades /
+  Administração. Nada foi removido do produto — Minhas análises, Oportunidades, Radar, Equipe, Cobertura,
+  Cancelamentos, Inteligência, Assistente/Metas e Histórico de diagnósticos continuam existindo, só
+  reorganizados (ver abaixo) ou acessíveis por rota direta.
+- **Visão geral em 3 áreas**: Minhas prioridades (já existia, `MinhaOperacaoHoje`), Saúde da carteira (KPIs
+  existentes + onboarding/cancelamentos), Gestão da equipe (nova seção, só para perfil admin). Perfil "contas"
+  ganhou o módulo `visao-geral` (não tinha antes), para não ficar sem nenhuma visão de prioridades próprias.
+- **Carteira de clientes em 4 modos**: Lista, Kanban, Radar (embute Alertas) e Oportunidades (embute Planos) —
+  **mais o painel lateral** (ícone de olho) com leitura rápida do Cliente 360 e ações básicas, sem sair da
+  Carteira.
+- **Cliente 360 reorganizado**: Diagnóstico, Oportunidades, Relacionamento (atividades reais do Pipedrive +
+  notas + nova atividade), Onboarding (aba condicional, só aparece quando há negócio de onboarding), Evolução,
+  Mensagens sugeridas (renomeada — **não era histórico real**, era gerada pelo diagnóstico; a auditoria achou
+  isso e o nome foi corrigido), Histórico.
+- **Onboarding em 3 modos**: Cards (novo, padrão), Lista, Kanban.
+- **Calendário de Atividades em 3 visões**: Mês (já existia), Semana e Dia (novas).
+- **Diagnóstico ~2–8× mais rápido em cenários reais, medido**: detalhe automático (observação/evidência abrem
+  sozinhas quando a resposta precisa de contexto, inclusive na matriz de automações, corrigido depois de a
+  homologação achar que só os itens simples tinham o comportamento) + marcação em lote ("Marcar N itens sem
+  problema conhecido como OK") + confirmação em lote de automações herdadas do ciclo anterior. 4 cenários
+  medidos: maioria OK (10→3 ações), revisão de ciclo anterior (8→1), evidência longa (3→2), automação com
+  problema (4→3).
+- **Criar atividade e nota manual no Pipedrive pela ficha do cliente** (Etapa 12): banco pronto
+  (`dcs_atividades_manuais`, `dcs_criar_atividade_cliente`, `dcs_atividades_manuais_listar`), tela pronta. O
+  workflow n8n que processa esses jobs está **construído, validado e testado com dados simulados — mas salvo
+  só como rascunho**, sem credenciais atribuídas e **sem publicar** (ver pendência abaixo). `dcs_solicitar_sync`
+  atualizado para liberar esse tipo de job também (sem isso, "Atualizar carteira" nunca tiraria essas atividades
+  de `aguardando_autorizacao`).
+- **Identidade visual oficial** aplicada (logo completo, monocromático, lettering, favicon — arquivos reais
+  baixados da página oficial da Dinamize) e validada com captura de tela real em desktop e mobile, expandido e
+  recolhido.
+
+### Homologação: bugs reais encontrados e corrigidos (não só declarada pronta)
+- Carteira, modos Radar e Oportunidades **quebravam a página inteira** quando embutidos (uso de
+  `Route.useSearch()`/`useNavigate()` de uma rota não ativa) — corrigido separando cada tela em
+  conteúdo-puro + wrapper-de-rota + wrapper-embutido-com-estado-local.
+- Mobile (390px): seletor de 4 modos da Carteira cortava texto; botões de resposta do Diagnóstico sobrepunham
+  a pergunta. Corrigidos.
+- Teste `dcs-motor.test.ts` desatualizado desde o D43 (esperava excluir contas não e-commerce; a regra mudou
+  para classificar como "geral"). Corrigido — o motor sempre esteve certo, só o teste estava velho.
+- Acessibilidade: painel lateral da Carteira não devolvia o foco ao fechar; 4 casos de link aninhado dentro de
+  botão (estrutura inválida); 2 ícones sem `aria-label`; botões de resposta do diagnóstico não associados ao
+  texto da pergunta para leitor de tela; 6 casos de contraste abaixo do mínimo AA. Todos corrigidos e
+  reconferidos.
+- Testados ponta a ponta os 3 perfis (admin, cs, contas) nas páginas e seções relevantes, incluindo bloqueio
+  real de `/dcs/usuarios` para quem não tem permissão (não só esconder o link).
+
+### O que fica deliberadamente pendente (não é falta de trabalho, é risco avaliado)
+1. **Workflow n8n de atividades manuais**: construído e testado com simulação, mas não publicado. Falta:
+   atribuir manualmente as credenciais (Supabase e Pipedrive, já existentes no n8n) aos 9 nós HTTP do
+   workflow "Dinamize CS | 06" (rascunho), autorizar o primeiro teste real, e só então publicar. A versão
+   **ativa** em produção não foi tocada — continua processando diagnósticos e notas normalmente (auditoria:
+   11/11 jobs confirmados no Pipedrive, 0 erro).
+2. **Protótipos navegáveis dedicados**: não existe um Figma/protótipo separado; o preview/produção ao vivo
+   cumpre essa função na prática.
+3. **Dedup de dados**: CENTRO ATACADISTA BARÃO e HAYAMAX — confirmados pelo Vinícius como contas legítimas,
+   deixados como estão. 10 cancelamentos sem motivo/data e um usuário duplicado (Carolini Mayer) — decidido
+   deixar para depois, a pedido dele.
+4. **Publicação oficial para a equipe**: o app já está no ar e homologado, mas ninguém do time foi avisado
+   formalmente — isso é uma decisão de comunicação do Vinícius, não uma pendência técnica.
+
+## Depende do Vinícius
+1. Configurar as credenciais do workflow n8n de atividades manuais (ver acima) e autorizar o 1º teste real.
+2. Decidir quando/se comunica a publicação para a equipe de CS.
+3. Repositório GitHub ainda público (achado antigo, nunca resolvido — ver histórico abaixo).
+
+## Próxima ação objetiva
+Nenhuma bloqueante do lado técnico. Se quiser continuar o redesenho, os itens de menor prioridade que restam
+são: testes formais de responsividade/acessibilidade em mais breakpoints, e qualquer refinamento adicional da
+Etapa 8 (diagnóstico rápido) em cenários ainda não cobertos.
+
+---
+## Histórico anterior
+
+**29/11/2026 — Correções pontuais mobile (390px):** seletor da Carteira em duas linhas e respostas do Diagnóstico abaixo das perguntas em telas estreitas; apresentação desktop preservada. Conferência simulada de ambas as telas sem cortes/sobreposições e compilação automática OK. Testes direcionados: 40 passaram; um teste existente do motor ainda espera excluir clientes não e-commerce, contrário à regra atual de segmento (motor e teste preservados, fora do escopo). *(Nota 30/11: o teste do motor foi corrigido — ver seção acima.)*
 
 **28/11/2026 — Tipagem de Radar e Oportunidades:** o parâmetro opcional `semTitulo` usa `false` por padrão nas versões embutidas, evitando repassar `undefined` com `exactOptionalPropertyTypes`. Sem mudança de comportamento, regras ou integrações.
 
@@ -33,7 +116,7 @@ Documentos: `FINAL_SECURITY_AUDIT.md`, `AUTHENTICATION_AND_INVITATIONS.md`, `PRO
 2. **Transferir o Master** para vinicius.alves@dinamize.net pela interface (Usuários → Gerenciar → Tornar Master principal).
 3. Homologar no preview após o merge (roteiro em AUTHENTICATION_AND_INVITATIONS.md, inclusive senha provisória com um colega).
 4. Supabase Auth: *Leaked password protection*, *Max rows* 1000, redirect `/definir-senha`.
-5. Enviar os arquivos oficiais do logotipo (o site bloqueou o download) → `public/marca/`.
+5. Enviar os arquivos oficiais do logotipo (o site bloqueou o download) → `public/marca/`. *(Concluído em 28/11 — ver seção do topo.)*
 6. Decidir: atividade 159570 no Pipedrive; contas antigas (externa desativada e a `.com`); ativar o registro no Pipedrive.
 7. Revisão jurídica de Termos/Privacidade (não realizada).
 8. n8n: definir o 07 como Error workflow nos demais.
