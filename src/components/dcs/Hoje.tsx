@@ -2,9 +2,13 @@
  * "Minha operação hoje" (D38): o que precisa da atenção do usuário agora, com o motivo e o acesso direto à resolução.
  * Escopo: clientes da minha carteira (responsável no Pipedrive), análises minhas e contas sem uso sob minha responsabilidade.
  * Administrador sem carteira própria vê as prioridades de toda a carteira visível.
+ *
+ * P1 (auditoria funcional, 30/11/2026): "Próximas ações recomendadas" saiu daqui e virou um modo
+ * da Carteira de clientes (ver carteira.tsx, ProximasAcoes) — reaproveita ordenarPorPrioridade e
+ * ItemPrioridade (ambos exportados por este arquivo), sem duplicar o motor de recomendações.
  */
-import { Link } from "@tanstack/react-router";
 import { useMemo } from "react";
+import { Link } from "@tanstack/react-router";
 import { ArrowRight } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import {
@@ -16,12 +20,7 @@ import {
   type LinhaCarteira,
 } from "@/lib/dcs/dados";
 import type { DcsUtilizacao } from "@/lib/dcs/db";
-import {
-  ordenarPorPrioridade,
-  prioridadeCliente,
-  type CodigoMotivo,
-  type Prioridade,
-} from "@/lib/dcs/prioridade";
+import { prioridadeCliente, type Prioridade } from "@/lib/dcs/prioridade";
 import { acompanhamento } from "@/lib/dcs/semuso";
 import { Dica } from "./Ajuda";
 import { cx, Painel, Selo } from "./ui";
@@ -76,7 +75,6 @@ export function MinhaOperacaoHoje() {
     })();
     return {
       escopoProprio,
-      fila: ordenarPorPrioridade(base.filter((x) => x.pri.pontos > 0)).slice(0, 6),
       cont: {
         andamento: base.filter(
           (x) => x.l.diag?.status === "em_analise" && x.l.diag.analista_id === eu,
@@ -120,7 +118,7 @@ export function MinhaOperacaoHoje() {
         </span>
       }
     >
-      <div data-tour="hoje" className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
+      <div data-tour="hoje" className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
         {chips.map(([rot, n, to, search]) => (
           <Link
             key={rot}
@@ -136,22 +134,14 @@ export function MinhaOperacaoHoje() {
           </Link>
         ))}
       </div>
-      <h3 className="mb-2 text-sm font-semibold">Próximas ações recomendadas</h3>
-      {!r.fila.length ? (
-        <p className="rounded-lg bg-surface-2 p-3 text-sm text-muted-foreground">
-          Nada exige intervenção agora. Os clientes aparecem aqui quando há revisão vencida, contato
-          atrasado, ação crítica ou atrasada, análise parada ou conta sem uso a revisar.
-        </p>
-      ) : (
-        <ul className="divide-y rounded-lg border">
-          {r.fila.map(({ l, pri }) => (
-            <ItemPrioridade key={l.c.key} l={l} pri={pri} />
-          ))}
-        </ul>
-      )}
       <div className="mt-2 text-right">
-        <Link to="/dcs/carteira" className="text-xs font-medium text-primary hover:underline">
-          Ver a carteira por prioridade <ArrowRight className="inline h-3 w-3" />
+        <Link
+          to="/dcs/carteira"
+          search={{ visao: undefined } as never}
+          className="text-xs font-medium text-primary hover:underline"
+        >
+          Ver próximas ações recomendadas na Carteira{" "}
+          <ArrowRight className="inline h-3 w-3" />
         </Link>
       </div>
     </Painel>
