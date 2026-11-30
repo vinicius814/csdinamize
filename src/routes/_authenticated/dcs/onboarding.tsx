@@ -245,11 +245,16 @@ function Onboarding() {
                       )}
                     </td>
                     <td className="px-3 py-2">
-                      <a href={pipedriveDeal(n.deal_id)} target="_blank" rel="noreferrer">
-                        <Button variant="ghost" size="sm" aria-label="Abrir no Pipedrive">
-                          <ExternalLink className="h-3.5 w-3.5" />
-                        </Button>
-                      </a>
+                      <Button variant="ghost" size="sm" asChild>
+                        <a
+                          href={pipedriveDeal(n.deal_id)}
+                          target="_blank"
+                          rel="noreferrer"
+                          aria-label={`Abrir ${n.titulo ?? `negócio #${n.deal_id}`} no Pipedrive`}
+                        >
+                          <ExternalLink className="h-3.5 w-3.5" aria-hidden />
+                        </a>
+                      </Button>
                     </td>
                   </tr>
                 );
