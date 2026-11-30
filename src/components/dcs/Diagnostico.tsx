@@ -50,7 +50,7 @@ const ESTADOS: [M.Estado, string, string][] = [
  * automaticamente, nunca para esconder algo ou bloquear o salvamento. */
 const PRECISA_DETALHE: M.Estado[] = ["melhoria", "nao_funciona", "nao_impl"];
 const COR: Record<string, string> = {
-  funcional: "bg-emerald-600 text-white border-emerald-600",
+  funcional: "bg-emerald-700 text-white border-emerald-700",
   melhoria: "bg-amber-500 text-white border-amber-500",
   nao_funciona: "bg-red-600 text-white border-red-600",
   nao_impl: "bg-slate-700 text-white border-slate-700",
@@ -435,7 +435,7 @@ export function EditorDiagnostico(props: {
               <li key={c.id} className="flex justify-between">
                 <span className="text-muted-foreground">
                   {c.short}{" "}
-                  <span className="opacity-60">
+                  <span>
                     ({cfg.weights[c.id as keyof typeof cfg.weights]}%)
                   </span>
                 </span>
@@ -582,14 +582,16 @@ function Estados({
   onChange,
   editavel,
   semNA,
+  rotulo,
 }: {
   valor: M.Estado | undefined;
   onChange: (s: M.Estado) => void;
   editavel: boolean;
   semNA?: boolean;
+  rotulo?: string | undefined;
 }) {
   return (
-    <div className="flex flex-wrap gap-1">
+    <div role="group" aria-label={rotulo} className="flex flex-wrap gap-1">
       {ESTADOS.filter(([k]) => !semNA || k !== "na").map(([k, rot, dica]) => (
         <button
           key={k}
@@ -721,6 +723,7 @@ function LinhaItem({
           valor={st as M.Estado}
           onChange={(s) => setItem(it.key, { s })}
           editavel={editavel}
+          rotulo={it.q}
         />
       </div>
       {antes?.[it.key]?.s && (
@@ -770,6 +773,7 @@ function LinhaItem({
                 valor={(itens[sk]?.s ?? "nao_analisado") as M.Estado}
                 onChange={(s) => setItem(sk, { s })}
                 editavel={editavel}
+                rotulo={ITEM[sk]?.l}
               />
             </div>
           ))}
@@ -1225,6 +1229,7 @@ function MatrizAutomacoes({
                           valor={st as M.Estado}
                           onChange={(s) => setItem(it.key, { s })}
                           editavel={editavel && !dep}
+                          rotulo={`Ajuste manual: ${it.l}`}
                         />
                       </div>
                       <DetalhesItem

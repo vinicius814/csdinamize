@@ -83,7 +83,7 @@ export function SeloBeta({
         aria-label="Sobre a versão Beta"
         className={cx(
           "inline-flex h-[18px] items-center rounded px-1.5 text-[10px] font-bold uppercase tracking-wider focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-          escuro ? "bg-white/15 text-white" : "bg-[var(--brand)] text-white",
+          escuro ? "bg-white/15 text-white" : "bg-[var(--primary-texto)] text-white",
         )}
       >
         Beta

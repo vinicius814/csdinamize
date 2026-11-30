@@ -188,11 +188,11 @@ function Cliente() {
                   aoAbrirAba={(a) => setAba(a)}
                   utilizacao={{ atual: uso, ownerId: dados.cliente.owner_id, mrr: dados.mrr }}
                 />
-                <a href={pipedriveDeal(dados.cliente.deal_id)} target="_blank" rel="noreferrer">
-                  <Button variant="outline" size="sm">
+                <Button variant="outline" size="sm" asChild>
+                  <a href={pipedriveDeal(dados.cliente.deal_id)} target="_blank" rel="noreferrer">
                     <ExternalLink className="mr-1 h-4 w-4" /> Abrir no Pipedrive
-                  </Button>
-                </a>
+                  </a>
+                </Button>
               </div>
             </div>
             <dl className="mt-4 grid grid-cols-2 gap-3 border-t pt-4 text-sm sm:grid-cols-3 xl:grid-cols-6">
@@ -259,11 +259,16 @@ function Cliente() {
                           <span className="ml-1 text-xs text-muted-foreground">(principal)</span>
                         )}
                       </span>
-                      <a href={pipedriveDeal(id)} target="_blank" rel="noreferrer">
-                        <Button variant="ghost" size="sm">
-                          <ExternalLink className="h-3.5 w-3.5" />
-                        </Button>
-                      </a>
+                      <Button variant="ghost" size="sm" asChild>
+                        <a
+                          href={pipedriveDeal(id)}
+                          target="_blank"
+                          rel="noreferrer"
+                          aria-label={`Abrir negócio #${id} no Pipedrive`}
+                        >
+                          <ExternalLink className="h-3.5 w-3.5" aria-hidden />
+                        </a>
+                      </Button>
                     </li>
                   ))}
                 </ul>
@@ -499,11 +504,16 @@ function Onboarding360({ negocios }: { negocios: DcsPipelineOnboarding[] }) {
         <li key={n.key}>
           <div className="flex items-center justify-between gap-2">
             <span className="font-medium">{n.titulo ?? `Negócio #${n.deal_id}`}</span>
-            <a href={pipedriveDeal(n.deal_id)} target="_blank" rel="noreferrer">
-              <Button variant="ghost" size="sm">
-                <ExternalLink className="h-3.5 w-3.5" />
-              </Button>
-            </a>
+            <Button variant="ghost" size="sm" asChild>
+              <a
+                href={pipedriveDeal(n.deal_id)}
+                target="_blank"
+                rel="noreferrer"
+                aria-label={`Abrir ${n.titulo ?? `negócio #${n.deal_id}`} no Pipedrive`}
+              >
+                <ExternalLink className="h-3.5 w-3.5" aria-hidden />
+              </a>
+            </Button>
           </div>
           <p className="text-xs text-muted-foreground">
             {nomeEtapaOnboarding(n.stage_id)}

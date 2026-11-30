@@ -356,11 +356,16 @@ function Atividades() {
                         </p>
                       </div>
                       {a.cliente?.deal_id && (
-                        <a href={pipedriveDeal(a.cliente.deal_id)} target="_blank" rel="noreferrer">
-                          <Button variant="ghost" size="sm" aria-label="Abrir negócio no Pipedrive">
-                            <ExternalLink className="h-3.5 w-3.5" />
-                          </Button>
+                        <Button variant="ghost" size="sm" asChild>
+                        <a
+                          href={pipedriveDeal(a.cliente.deal_id)}
+                          target="_blank"
+                          rel="noreferrer"
+                          aria-label={`Abrir negócio de ${a.cliente.nome} no Pipedrive`}
+                        >
+                          <ExternalLink className="h-3.5 w-3.5" aria-hidden />
                         </a>
+                      </Button>
                       )}
                     </li>
                   );
@@ -534,11 +539,16 @@ function Atividades() {
                   <td>{a.owner_nome ?? "—"}</td>
                   <td>
                     {a.cliente?.deal_id && (
-                      <a href={pipedriveDeal(a.cliente.deal_id)} target="_blank" rel="noreferrer">
-                        <Button variant="ghost" size="sm" aria-label="Abrir negócio no Pipedrive">
-                          <ExternalLink className="h-3.5 w-3.5" />
-                        </Button>
-                      </a>
+                      <Button variant="ghost" size="sm" asChild>
+                        <a
+                          href={pipedriveDeal(a.cliente.deal_id)}
+                          target="_blank"
+                          rel="noreferrer"
+                          aria-label={`Abrir negócio de ${a.cliente.nome} no Pipedrive`}
+                        >
+                          <ExternalLink className="h-3.5 w-3.5" aria-hidden />
+                        </a>
+                      </Button>
                     )}
                   </td>
                 </tr>

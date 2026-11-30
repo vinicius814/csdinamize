@@ -108,7 +108,7 @@ function ListaNav({ recolhido, aoNavegar }: { recolhido?: boolean; aoNavegar?: (
               (recolhido ? (
                 n > 0 && <div className="mx-3 my-2 border-t" />
               ) : (
-                <p className="px-3 pb-1 pt-4 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/80">
+                <p className="px-3 pb-1 pt-4 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                   {i.grupo}
                 </p>
               ))}
@@ -431,9 +431,7 @@ function ShellInterno({ children }: { children: ReactNode }) {
         <div
           className={cx("flex h-16 items-center border-b px-4", recolhido && "justify-center px-0")}
         >
-          <Link to="/dcs" aria-label="Dinamize CS — visão geral">
-            <Marca compacta={recolhido} />
-          </Link>
+          <Marca compacta={recolhido} comLink />
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-3">
           <ListaNav recolhido={recolhido} />

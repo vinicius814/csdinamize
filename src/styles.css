@@ -82,7 +82,7 @@
   --secondary: #F3F4F6;
   --secondary-foreground: #3D3D3B;
   --muted: #F3F4F6;
-  --muted-foreground: #6B7280;
+  --muted-foreground: #636A77;
   --accent: #FDECEC;
   --accent-foreground: #B4312F;
   --destructive: #DC2626;
@@ -108,6 +108,8 @@
   --glow: 0 1px 2px rgb(16 24 40 / 0.04), 0 4px 12px rgb(16 24 40 / 0.06);
   --glow-sm: 0 1px 2px rgb(16 24 40 / 0.05);
   --primary-soft: #FDECEC;
+  /* Vermelho para TEXTO e selos com texto branco: passa AA (≥5:1) sobre fundo, cartão e primary-soft. */
+  --primary-texto: #B83335;
   --ember-soft: #FEF3C7;
   --glass: rgb(255 255 255 / 0.85);
 }
@@ -198,3 +200,6 @@
 .dcs-tabela table { min-width: 100%; }
 .dcs-tabela th { position: sticky; top: 0; background: var(--surface-2); z-index: 1; }
 .dcs {}
+
+/* A11y (30/11/2026): texto vermelho usa tom escurecido; fundos de botão seguem em --primary. Fora de @layer para prevalecer sobre a utility. */
+.text-primary{color:var(--primary-texto)}

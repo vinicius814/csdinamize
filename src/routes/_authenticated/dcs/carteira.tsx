@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { AcoesAnalise } from "@/components/dcs/AcoesAnalise";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { mensagemErro } from "@/lib/dcs/db";
 import {
@@ -428,7 +428,14 @@ function Carteira() {
   }, [q.data, usoMap, conf.data]);
   // Etapa 6 (redesenho): painel lateral rápido do Cliente 360, aberto pelo ícone de olho na
   // coluna Cliente (Lista) ou pelo mesmo ícone nos cards do Kanban — sem sair da Carteira.
-  const [preview, setPreview] = useState<string | null>(null);
+  const [preview, setPreviewBruto] = useState<string | null>(null);
+  // A11y: guarda quem abriu o painel para devolver o foco a ele ao fechar (Esc ou clique fora).
+  const gatilhoPreview = useRef<HTMLElement | null>(null);
+  const setPreview = (k: string | null) => {
+    if (k && document.activeElement instanceof HTMLElement)
+      gatilhoPreview.current = document.activeElement;
+    setPreviewBruto(k);
+  };
   const ctx: Ctx = {
     fin,
     nomes: nomes.data ?? new Map(),
@@ -1014,7 +1021,12 @@ function Carteira() {
           </Estado>
         </>
       )}
-      <PainelCliente360 clienteKey={preview} fechar={() => setPreview(null)} fin={fin} />
+      <PainelCliente360
+        clienteKey={preview}
+        fechar={() => setPreview(null)}
+        fin={fin}
+        devolverFoco={() => gatilhoPreview.current}
+      />
     </>
   );
 }
@@ -1122,10 +1134,12 @@ function PainelCliente360({
   clienteKey,
   fechar,
   fin,
+  devolverFoco,
 }: {
   clienteKey: string | null;
   fechar: () => void;
   fin: boolean;
+  devolverFoco?: () => HTMLElement | null;
 }) {
   const q = useCliente(clienteKey ?? "");
   const dados = clienteKey ? q.data : undefined;
@@ -1134,7 +1148,17 @@ function PainelCliente360({
   );
   return (
     <Sheet open={!!clienteKey} onOpenChange={(o) => !o && fechar()}>
-      <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-md">
+      <SheetContent
+        side="right"
+        className="w-full overflow-y-auto sm:max-w-md"
+        onCloseAutoFocus={(e) => {
+          const alvo = devolverFoco?.();
+          if (alvo?.isConnected) {
+            e.preventDefault();
+            alvo.focus();
+          }
+        }}
+      >
         {!clienteKey ? null : q.isLoading ? (
           <p className="mt-6 text-sm text-muted-foreground">Carregando…</p>
         ) : !dados?.cliente ? (
