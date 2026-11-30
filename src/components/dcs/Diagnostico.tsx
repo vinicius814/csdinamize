@@ -674,8 +674,14 @@ function LinhaItem({
   const [abertoManual, setAbertoManual] = useState<boolean | null>(null);
   const aberto = abertoManual ?? PRECISA_DETALHE.includes(st as M.Estado);
   const dep = it.needs && !A.needsMet(it, itens);
+  // P1 (auditoria funcional, 30/11/2026 — a pedido do Vinícius): "preciso saber só se está criada
+  // e ativa/funcional, não preciso de muito detalhamento de todos os recursos". Os subitens só
+  // aparecem sozinhos quando há um problema a detalhar (Melhorar/Falha) — se está tudo OK, não
+  // força mais 1 a 7 perguntas extras por item. Subitens já respondidos em ciclos anteriores
+  // continuam visíveis (nada do que já foi preenchido fica escondido).
   const mostraSubs =
-    it.subs.length > 0 && (it.subsAlways || ["funcional", "melhoria", "nao_funciona"].includes(st));
+    it.subs.length > 0 &&
+    (["melhoria", "nao_funciona"].includes(st) || it.subs.some((sk) => itens[sk]?.s));
   const win1 = (A.AUTO_WIN1 as string[]).includes(it.key);
   if (dep)
     return (
@@ -1024,6 +1030,17 @@ function DetalhesItem({
                 />
               </label>
             ))}
+          {/* P1 (auditoria funcional, 30/11/2026): "Precisa melhorar" saiu da linha principal da
+              matriz (v2) e mora só aqui — opcional, consultado apenas por quem quer esse
+              refinamento. Em branco, o motor assume "funcional" (nenhuma mudança de cálculo). */}
+          <label className="flex items-center justify-between gap-2">
+            <span className="text-muted-foreground">Precisa melhorar</span>
+            <SimNao
+              valor={o.sub?.["melh"]}
+              onChange={(v) => setCheck(it.key, "melh", v)}
+              editavel={editavel}
+            />
+          </label>
         </div>
       )}
       <div className="grid gap-2 sm:grid-cols-2">
@@ -1101,8 +1118,14 @@ function MatrizAutomacoes({
   // acordeão (só uma linha aberta por vez, nunca automático); agora cada linha tem sua própria
   // escolha manual, igual ao padrão já usado em LinhaItem.
   const [abertoManual, setAbertoManual] = useState<Record<string, boolean>>({});
-  // v2: Implementada · Ativa · Funcional · Precisa melhorar · Resultado (relatório e janela saem da avaliação).
-  const cols = (A.MATRIX_COLS as [string, string][]).filter(([k]) => !v2 || k !== "rel");
+  // v2: Implementada · Ativa · Funcional · Resultado — "Relatório" e "Precisa melhorar" saem da
+  // linha principal (P1, 30/11/2026, a pedido do Vinícius: "só preciso saber se está criada e
+  // ativa/funcional"); ficam disponíveis em Detalhes para quem quiser esse refinamento, sem exigir
+  // preenchimento por padrão. Deixar "melh" em branco já significava "funcional" antes desta
+  // mudança (nenhuma alteração de cálculo, só de onde o campo é editado).
+  const cols = (A.MATRIX_COLS as [string, string][]).filter(
+    ([k]) => !v2 || !["rel", "melh"].includes(k),
+  );
   return (
     <div className="dcs-tabela mb-4 rounded-lg border">
       <table className={cx("w-full text-sm", v2 ? "min-w-[680px]" : "min-w-[820px]")}>
