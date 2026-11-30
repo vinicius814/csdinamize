@@ -34,7 +34,7 @@ import {
 import * as SU from "@/lib/dcs/semuso";
 import type { DcsUtilizacao } from "@/lib/dcs/db";
 import { prioridadeCliente, type Prioridade as PriOp } from "@/lib/dcs/prioridade";
-import { agruparPorStatus, COLUNAS_KANBAN_CARTEIRA } from "@/lib/dcs/carteira-kanban";
+import { agruparPorEtapaPipeline, colunasKanbanPipeline } from "@/lib/dcs/carteira-kanban";
 import {
   useAcessoDcs,
   useAnalistas,
@@ -50,6 +50,7 @@ import {
 } from "@/lib/dcs/dados";
 import type { DcsPipelineOnboarding } from "@/lib/dcs/db";
 import { nomeEtapaOnboarding, ETAPA_CANCELAMENTO_ONBOARDING } from "@/lib/dcs/onboarding";
+import * as M from "@/lib/dcs/motor";
 import { artefato as A, type StatusCobertura } from "@/lib/dcs/motor";
 import { Alertas, TIPO as TIPO_ALERTA, detalhe as detalheAlerta } from "./alertas";
 import { Planos } from "./planos";
@@ -586,7 +587,9 @@ function Carteira() {
     }
     return m;
   }, [linhas]);
-  const kanban = useMemo(() => agruparPorStatus(linhas), [linhas]);
+  // P0 (auditoria funcional, 30/11/2026): Kanban agrupa pela etapa real do Pipedrive (stage_id),
+  // não mais pelo status interno do diagnóstico — ver carteira-kanban.ts.
+  const kanban = useMemo(() => agruparPorEtapaPipeline(linhas), [linhas]);
 
   const ordenar = (id: string) => setOrdem((o) => ({ id, inv: o.id === id ? !o.inv : false }));
   const modoExtra = modo === "radar" || modo === "oportunidades";
@@ -826,12 +829,19 @@ function Carteira() {
             </label>
           </div>
           <Estado
-            carregando={q.isLoading}
+            carregando={q.isLoading || (modo === "kanban" && conf.isLoading)}
             erro={q.error}
             vazio={!q.isLoading && !linhas.length && "Nenhum cliente encontrado com esses filtros."}
           >
             {modo === "kanban" ? (
-              <KanbanCarteira linhas={kanban} fin={fin} abrirPreview={setPreview} />
+              conf.data?.cfg && (
+                <KanbanCarteira
+                  linhas={kanban}
+                  cfg={conf.data.cfg}
+                  fin={fin}
+                  abrirPreview={setPreview}
+                />
+              )
             ) : (
               <>
                 {admin && sel.size > 0 && (
@@ -1032,20 +1042,27 @@ function Carteira() {
 }
 const FragmentoGrupo = ({ children }: { children: ReactNode }) => <>{children}</>;
 
-/** D46 (25/11/2026): board com 4 colunas por status de análise — mesmas linhas já filtradas. */
+/**
+ * D46 (25/11/2026), corrigido em 30/11/2026 (P0 da auditoria funcional): board por etapa REAL do
+ * negócio no Pipedrive (stage_id), na ordem real do funil — não mais por status de diagnóstico.
+ * Mesmas linhas já filtradas pela tela.
+ */
 function KanbanCarteira({
   linhas,
+  cfg,
   fin,
   abrirPreview,
 }: {
-  linhas: Record<StatusAnalise, LinhaCarteira[]>;
+  linhas: Map<number, LinhaCarteira[]>;
+  cfg: M.Config;
   fin: boolean;
   abrirPreview: (key: string) => void;
 }) {
+  const colunas = colunasKanbanPipeline(cfg);
   return (
     <div className="grid grid-cols-1 gap-4 overflow-x-auto pb-2 sm:grid-cols-2 xl:grid-cols-4">
-      {COLUNAS_KANBAN_CARTEIRA.map((col) => {
-        const ls = linhas[col.id];
+      {colunas.map((col) => {
+        const ls = linhas.get(col.id) ?? [];
         return (
           <div key={col.id} className="flex min-w-0 flex-col rounded-xl border bg-card">
             <div className="flex items-center justify-between gap-2 border-b px-3 py-2.5">
@@ -1076,6 +1093,7 @@ function KanbanCarteira({
                         {l.c.owner_nome ?? "Sem responsável"}
                       </p>
                       <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                        <SeloAnalise s={l.status} />
                         <SeloCobertura k={l.cobStatus.k} />
                         {l.maxPrioridade && <SeloPrioridade p={l.maxPrioridade} />}
                         {fin && l.mrr != null && (
@@ -1087,7 +1105,7 @@ function KanbanCarteira({
                 ))
               ) : (
                 <p className="px-1 py-6 text-center text-xs text-muted-foreground">
-                  Nenhum cliente nesta coluna.
+                  Nenhum cliente nesta etapa.
                 </p>
               )}
             </div>
