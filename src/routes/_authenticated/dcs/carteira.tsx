@@ -14,6 +14,7 @@ import {
   LayoutGrid,
   Layers,
   List,
+  ListTodo,
   Search,
 } from "lucide-react";
 import {
@@ -31,9 +32,10 @@ import {
   RevisaoRapida,
   criticidadeDe,
 } from "@/components/dcs/Utilizacao";
+import { ItemPrioridade } from "@/components/dcs/Hoje";
 import * as SU from "@/lib/dcs/semuso";
 import type { DcsUtilizacao } from "@/lib/dcs/db";
-import { prioridadeCliente, type Prioridade as PriOp } from "@/lib/dcs/prioridade";
+import { ordenarPorPrioridade, prioridadeCliente, type Prioridade as PriOp } from "@/lib/dcs/prioridade";
 import { agruparPorEtapaPipeline, colunasKanbanPipeline } from "@/lib/dcs/carteira-kanban";
 import {
   useAcessoDcs,
@@ -70,6 +72,8 @@ import {
 } from "@/components/dcs/ui";
 
 type Segmento = "ecommerce" | "geral";
+/** P1 (auditoria funcional, 30/11/2026): faixas do filtro de último contato efetivo. */
+type FaixaContato = "hoje" | "7" | "15" | "30" | "60" | "mais30" | "mais60" | "sem";
 type Busca = {
   q?: string | undefined;
   responsavel?: string | undefined;
@@ -80,8 +84,21 @@ type Busca = {
   inativos?: boolean | undefined;
   visao?: "sem_uso" | undefined;
   uso?: "nao_verificado" | "em_uso" | "sem_uso" | "" | undefined;
+  contato?: FaixaContato | "" | undefined;
+  contatoDe?: string | undefined;
+  contatoAte?: string | undefined;
 };
 const ETAPA = A.STAGES as Record<number, string>;
+const FAIXAS_CONTATO: [FaixaContato, string][] = [
+  ["hoje", "Hoje"],
+  ["7", "Até 7 dias"],
+  ["15", "Até 15 dias"],
+  ["30", "Até 30 dias"],
+  ["60", "Até 60 dias"],
+  ["mais30", "Mais de 30 dias"],
+  ["mais60", "Mais de 60 dias"],
+  ["sem", "Sem contato registrado"],
+];
 export const Route = createFileRoute("/_authenticated/dcs/carteira")({
   validateSearch: (s: Record<string, unknown>): Busca => ({
     q: typeof s["q"] === "string" ? s["q"] : undefined,
@@ -99,6 +116,12 @@ export const Route = createFileRoute("/_authenticated/dcs/carteira")({
       s["uso"] === "nao_verificado" || s["uso"] === "em_uso" || s["uso"] === "sem_uso"
         ? s["uso"]
         : undefined,
+    contato:
+      typeof s["contato"] === "string" && FAIXAS_CONTATO.some(([k]) => k === s["contato"])
+        ? (s["contato"] as FaixaContato)
+        : undefined,
+    contatoDe: typeof s["contatoDe"] === "string" ? s["contatoDe"] : undefined,
+    contatoAte: typeof s["contatoAte"] === "string" ? s["contatoAte"] : undefined,
   }),
   component: Carteira,
 });
@@ -277,6 +300,9 @@ const COLUNAS: Coluna[] = [
   {
     id: "contato",
     rotulo: "Último contato",
+    // P1 (auditoria funcional, 30/11/2026): coluna agora ordenável (não tinha ordem antes).
+    ordem: (a, b) =>
+      (a.cob?.data_contato_efetivo ?? "").localeCompare(b.cob?.data_contato_efetivo ?? ""),
     celula: (l) => (
       <>
         {dataBR(l.cob?.data_contato_efetivo)}
@@ -403,11 +429,13 @@ const PADRAO = [
 const CHAVE_COLS = "dcs:carteira-colunas";
 const CHAVE_MODO = "dcs:carteira-modo";
 /**
- * Redesenho de UX (Etapa 5): a Carteira passa a ter 4 modos. Radar e Oportunidades reaproveitam
- * integralmente as telas que já existiam como rotas próprias (/dcs/alertas, /dcs/planos — ainda
- * preservadas por compatibilidade), só embutidas aqui sem o título duplicado.
+ * Redesenho de UX (Etapa 5, + P1 da auditoria funcional de 30/11/2026): a Carteira tem 5 modos.
+ * Radar e Oportunidades reaproveitam integralmente as telas que já existiam como rotas próprias
+ * (/dcs/alertas, /dcs/planos — ainda preservadas por compatibilidade), só embutidas aqui sem o
+ * título duplicado. "Próximas ações" reaproveita o motor de prioridade e o componente
+ * ItemPrioridade de Hoje.tsx (antes só na Visão geral) — mesmos dados já filtrados pela tela.
  */
-type Modo = "lista" | "kanban" | "radar" | "oportunidades";
+type Modo = "lista" | "kanban" | "radar" | "oportunidades" | "proximas_acoes";
 
 function Carteira() {
   const busca = Route.useSearch();
@@ -500,7 +528,8 @@ function Carteira() {
     }
     try {
       const m = localStorage.getItem(CHAVE_MODO);
-      if (m === "kanban" || m === "radar" || m === "oportunidades") setModo(m);
+      if (m === "kanban" || m === "radar" || m === "oportunidades" || m === "proximas_acoes")
+        setModo(m);
     } catch {
       /* padrão */
     }
@@ -550,6 +579,40 @@ function Carteira() {
       ].map((id) => [id, nomes.data?.get(id) ?? "Usuário sem nome"] as const),
     [q.data, nomes.data],
   );
+  // P1 (auditoria funcional, 30/11/2026): filtro por último contato efetivo — nunca confunde com
+  // "próximo contato" (agendado): usa sempre l.cob?.data_contato_efetivo.
+  const passaContato = (l: LinhaCarteira) => {
+    const d = l.cob?.data_contato_efetivo;
+    if (busca.contatoDe || busca.contatoAte) {
+      if (!d) return false;
+      const dia = d.slice(0, 10);
+      if (busca.contatoDe && dia < busca.contatoDe) return false;
+      if (busca.contatoAte && dia > busca.contatoAte) return false;
+      return true;
+    }
+    if (!busca.contato) return true;
+    if (busca.contato === "sem") return !d;
+    if (!d) return false;
+    const dias = Math.floor((Date.parse(hojeSP()) - Date.parse(d.slice(0, 10))) / 86_400_000);
+    switch (busca.contato) {
+      case "hoje":
+        return dias === 0;
+      case "7":
+        return dias <= 7;
+      case "15":
+        return dias <= 15;
+      case "30":
+        return dias <= 30;
+      case "60":
+        return dias <= 60;
+      case "mais30":
+        return dias > 30;
+      case "mais60":
+        return dias > 60;
+      default:
+        return true;
+    }
+  };
   const linhas = useMemo(() => {
     const t = (busca.q ?? "").toLowerCase().trim();
     const r = (q.data ?? []).filter(
@@ -564,7 +627,8 @@ function Carteira() {
         (!busca.cobertura || l.cobStatus.k === busca.cobertura) &&
         (!busca.analista || l.diag?.analista_id === busca.analista) &&
         (!busca.segmento || l.c.segmento === busca.segmento) &&
-        (!busca.uso || (usoMap.get(l.c.key)?.status ?? "nao_verificado") === busca.uso),
+        (!busca.uso || (usoMap.get(l.c.key)?.status ?? "nao_verificado") === busca.uso) &&
+        passaContato(l),
     );
     const col = COLUNAS.find((c) => c.id === ordemEfetiva.id);
     const cmp = col?.ordem ?? COLUNAS[0]!.ordem!;
@@ -590,6 +654,17 @@ function Carteira() {
   // P0 (auditoria funcional, 30/11/2026): Kanban agrupa pela etapa real do Pipedrive (stage_id),
   // não mais pelo status interno do diagnóstico — ver carteira-kanban.ts.
   const kanban = useMemo(() => agruparPorEtapaPipeline(linhas), [linhas]);
+  // P1: "Próximas ações" reaproveita o mesmo motor de prioridade já calculado (priMap) sobre as
+  // linhas já filtradas pela tela — nenhuma consulta nova, nenhum motor duplicado.
+  const filaPrioridade = useMemo(
+    () =>
+      ordenarPorPrioridade(
+        linhas
+          .map((l) => ({ l, pri: priMap.get(l.c.key) }))
+          .filter((x): x is { l: LinhaCarteira; pri: PriOp } => !!x.pri && x.pri.pontos > 0),
+      ),
+    [linhas, priMap],
+  );
 
   const ordenar = (id: string) => setOrdem((o) => ({ id, inv: o.id === id ? !o.inv : false }));
   const modoExtra = modo === "radar" || modo === "oportunidades";
@@ -609,7 +684,7 @@ function Carteira() {
               <div
                 role="group"
                 aria-label="Modo de visualização"
-                className="grid w-full min-w-0 grid-cols-2 items-center rounded-lg border bg-card p-0.5 text-sm sm:inline-flex sm:h-9 sm:w-auto"
+                className="grid w-full min-w-0 grid-cols-2 items-center rounded-lg border bg-card p-0.5 text-sm sm:inline-flex sm:h-9 sm:w-auto sm:flex-wrap"
               >
                 <button
                   type="button"
@@ -656,6 +731,19 @@ function Carteira() {
                   )}
                 >
                   <ClipboardList className="h-4 w-4" /> Oportunidades
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={modo === "proximas_acoes"}
+                  onClick={() => alternarModo("proximas_acoes")}
+                  className={cx(
+                    "col-span-2 inline-flex h-8 items-center justify-center gap-1.5 rounded-md px-2.5 sm:col-span-1",
+                    modo === "proximas_acoes"
+                      ? "bg-primary-soft text-primary"
+                      : "text-muted-foreground",
+                  )}
+                >
+                  <ListTodo className="h-4 w-4" /> Próximas ações
                 </button>
               </div>
               {modo === "lista" && (
@@ -818,6 +906,36 @@ function Carteira() {
               }
               onChange={(v) => set({ segmento: (v || undefined) as Segmento | undefined })}
             />
+            <Seletor
+              rotulo="Último contato efetivo"
+              valor={busca.contato ?? ""}
+              opcoes={FAIXAS_CONTATO}
+              onChange={(v) =>
+                set({ contato: (v || undefined) as FaixaContato | undefined, contatoDe: undefined, contatoAte: undefined })
+              }
+            />
+            <label className="flex flex-col gap-1 text-xs font-medium text-muted-foreground">
+              Contato efetivo de
+              <input
+                type="date"
+                value={busca.contatoDe ?? ""}
+                onChange={(e) =>
+                  set({ contatoDe: e.target.value || undefined, contato: undefined })
+                }
+                className="h-9 rounded-lg border bg-card px-2 text-sm font-normal text-foreground"
+              />
+            </label>
+            <label className="flex flex-col gap-1 text-xs font-medium text-muted-foreground">
+              até
+              <input
+                type="date"
+                value={busca.contatoAte ?? ""}
+                onChange={(e) =>
+                  set({ contatoAte: e.target.value || undefined, contato: undefined })
+                }
+                className="h-9 rounded-lg border bg-card px-2 text-sm font-normal text-foreground"
+              />
+            </label>
             <label className="col-span-full flex items-center gap-2 text-sm text-muted-foreground">
               <input
                 type="checkbox"
@@ -842,6 +960,8 @@ function Carteira() {
                   abrirPreview={setPreview}
                 />
               )
+            ) : modo === "proximas_acoes" ? (
+              <ProximasAcoes fila={filaPrioridade} />
             ) : (
               <>
                 {admin && sel.size > 0 && (
@@ -1043,9 +1163,34 @@ function Carteira() {
 const FragmentoGrupo = ({ children }: { children: ReactNode }) => <>{children}</>;
 
 /**
+ * P1 (auditoria funcional, 30/11/2026): "Próximas ações" como modo da Carteira — antes vivia só
+ * na Visão geral ("Próximas ações recomendadas", Hoje.tsx). Reaproveita integralmente o mesmo
+ * motor de prioridade (ordenarPorPrioridade) e o mesmo item de lista (ItemPrioridade); respeita
+ * os filtros ativos da Carteira, porque recebe a fila já calculada a partir de `linhas` filtradas.
+ */
+function ProximasAcoes({ fila }: { fila: { l: LinhaCarteira; pri: PriOp }[] }) {
+  if (!fila.length)
+    return (
+      <p className="rounded-lg bg-surface-2 p-3 text-sm text-muted-foreground">
+        Nada exige intervenção agora com os filtros atuais. Itens aparecem aqui quando há revisão
+        vencida, contato atrasado, ação crítica ou atrasada, análise parada ou conta sem uso a
+        revisar.
+      </p>
+    );
+  return (
+    <ul className="divide-y rounded-xl border bg-card shadow-[var(--glow-sm)]">
+      {fila.map(({ l, pri }) => (
+        <ItemPrioridade key={l.c.key} l={l} pri={pri} />
+      ))}
+    </ul>
+  );
+}
+
+/**
  * D46 (25/11/2026), corrigido em 30/11/2026 (P0 da auditoria funcional): board por etapa REAL do
  * negócio no Pipedrive (stage_id), na ordem real do funil — não mais por status de diagnóstico.
- * Mesmas linhas já filtradas pela tela.
+ * Mesmas linhas já filtradas pela tela. Cards enriquecidos (P1, 30/11/2026): índice do
+ * diagnóstico, ações abertas/atrasadas e próximo contato agendado, além do que já havia.
  */
 function KanbanCarteira({
   linhas,
@@ -1096,8 +1241,19 @@ function KanbanCarteira({
                         <SeloAnalise s={l.status} />
                         <SeloCobertura k={l.cobStatus.k} />
                         {l.maxPrioridade && <SeloPrioridade p={l.maxPrioridade} />}
+                        {l.diag?.status === "concluido" && <Indice valor={l.diag.indice} />}
                         {fin && l.mrr != null && (
                           <span className="text-xs text-muted-foreground">{moeda(l.mrr)}</span>
+                        )}
+                      </div>
+                      <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-muted-foreground">
+                        {l.acoesAbertas > 0 && (
+                          <span className={cx(l.acoesAtrasadas > 0 && "font-medium text-red-700")}>
+                            {l.acoesAbertas} ação(ões){l.acoesAtrasadas > 0 ? ` · ${l.acoesAtrasadas} atrasada(s)` : ""}
+                          </span>
+                        )}
+                        {l.cob?.proximo?.date && (
+                          <span>Próximo contato: {dataBR(l.cob.proximo.date)}</span>
                         )}
                       </div>
                     </Link>
