@@ -112,7 +112,7 @@ const semRel = (o: ItemResp | undefined): ItemResp | undefined => {
 };
 /** Visão do diagnóstico no formato do porte original (artefato-v1), conforme a metodologia. */
 function paraArtefato(d: Diagnostico): Diagnostico {
-  if (!ehV2(d)) return d;
+  if (!ehV2(d) && !ehV3(d)) return d;
   const items: Record<string, ItemResp> = {};
   for (const [k, o] of Object.entries(d.items ?? {}))
     items[k] = (A.ITEM_BY[k]?.matrix ? semRel(o) : o) as ItemResp;
@@ -148,6 +148,73 @@ export function migrarParaV2<
   }
   return { ...c, itens, meta: { ...c.meta, metodologia: METODOLOGIA_V2, migrado_em: agora } };
 }
+/* ---------- Metodologia v3 (01/12/2026, refinamento final do questionário) ----------
+ * - Entregabilidade/abertura/clique: faixas percentuais (seletor único), não número exato.
+ *   Guardadas no MESMO campo de metrics.m60 (deliv/open/click) como o valor representativo do
+ *   meio da faixa escolhida — o motor de cálculo (calcScore/autoEntPatch) continua recebendo um
+ *   número, sem nenhuma mudança na lógica de referência/pontuação.
+ * - Demais métricas de período (sent/hard/soft/unsub/spam/disparos/freq_sem) saem da análise
+ *   padrão; quem já tinha essas métricas preenchidas num ciclo anterior continua com o dado
+ *   preservado em metrics.m60, só não aparece mais no formulário.
+ * - Avaliação geral: só "OK" (grava "funcional") e "Pendente" (grava "nao_funciona"); "N/A"
+ *   continua disponível para o que genuinamente não se aplica. Os valores "melhoria" e
+ *   "nao_impl" de ciclos anteriores nunca são convertidos — só deixam de ser escolhas novas.
+ * - Matriz de automações: só Implementada e Ativa (sem Funcional/Relatório/Precisa melhorar).
+ * - 3 perguntas principais saíram da análise padrão (viraram role="hide" no artefato — ver
+ *   artefato-v1.ts) e 1 nova entrou (cap_lp — Uso de landing pages). */
+export const METODOLOGIA_V3 = "v3-2026-12";
+export const ehV3 = (d: Diagnostico | undefined) => d?.meta?.metodologia === METODOLOGIA_V3;
+/** Faixas percentuais (entregabilidade/abertura/clique, v3): código salvo na URL/seleção → valor
+ * representativo guardado no campo numérico (mesma unidade que o motor já espera). */
+export const FAIXAS_PCT: { codigo: string; rotulo: string; valor: number | null }[] = [
+  { codigo: "95-100", rotulo: "95% a 100%", valor: 97.5 },
+  { codigo: "90-95", rotulo: "90% a menos de 95%", valor: 92.5 },
+  { codigo: "80-90", rotulo: "80% a menos de 90%", valor: 85 },
+  { codigo: "70-80", rotulo: "70% a menos de 80%", valor: 75 },
+  { codigo: "60-70", rotulo: "60% a menos de 70%", valor: 65 },
+  { codigo: "abaixo-60", rotulo: "Abaixo de 60%", valor: 45 },
+  { codigo: "", rotulo: "Não informado / Não verificado", valor: null },
+];
+/** Código da faixa cujo valor representativo é exatamente este (reconstrói a seleção ao reabrir). */
+export function codigoFaixaPct(valor: number | string | null | undefined): string {
+  if (valor === "" || valor == null) return "";
+  const n = Number(valor);
+  return FAIXAS_PCT.find((f) => f.valor === n)?.codigo ?? "";
+}
+export function valorFaixaPct(codigo: string): number | null {
+  return FAIXAS_PCT.find((f) => f.codigo === codigo)?.valor ?? null;
+}
+/** Estado da automação pela matriz v3: só Implementada → Ativa (sem Funcional/Relatório/Melhoria). */
+function estadoAutomacaoV3(o: ItemResp | undefined): Estado | null {
+  const f = o?.sub ?? {};
+  if (!f.impl && !f.ativa) return null;
+  if (f.impl === "n") return "nao_impl";
+  if (f.impl !== "s") return "nao_analisado";
+  if (f.ativa === "n") return "nao_funciona";
+  if (f.ativa === "s") return "funcional";
+  return "nao_analisado";
+}
+/**
+ * Transição segura de uma análise em andamento para a v3: parte da v2 (preserva tudo) e, além
+ * disso, recalcula o estado das automações pela matriz simplificada (só quando o estado já era o
+ * calculado pela matriz — nunca sobrescreve um ajuste manual do analista).
+ */
+export function migrarParaV3<
+  T extends { itens: Record<string, ItemResp>; meta: Record<string, unknown> },
+>(c: T, agora = new Date().toISOString()): T {
+  if (c.meta?.["metodologia"] === METODOLOGIA_V3) return c;
+  const v2 = migrarParaV2(c, agora);
+  const itens = { ...v2.itens };
+  for (const [k, o] of Object.entries(itens)) {
+    if (!A.ITEM_BY[k]?.matrix || !o) continue;
+    const anterior = estadoAutomacaoV2(o) as Estado | null;
+    if (anterior && o.s === anterior) {
+      const v3 = estadoAutomacaoV3(o);
+      if (v3) itens[k] = { ...o, s: v3 };
+    }
+  }
+  return { ...v2, itens, meta: { ...v2.meta, metodologia: METODOLOGIA_V3, migrado_em: agora } };
+}
 export type Config = ReturnType<typeof A.mergeCfg>;
 
 export const configPadrao = (): Config => A.mergeCfg(null);
@@ -157,8 +224,11 @@ export const mesclarConfig = (c: unknown): Config => A.mergeCfg(c);
 export const calcularIndice = (d: Diagnostico, cfg: Config) =>
   A.calcScore(paraArtefato(d).items, cfg);
 export const faixa = (sc: ReturnType<typeof calcularIndice>, cfg: Config) => A.bandOfSc(sc, cfg);
-export const estadoAutomacao = (o: ItemResp | undefined, v2 = false): Estado | null =>
-  v2 ? estadoAutomacaoV2(o) : A.autoState(o);
+export const estadoAutomacao = (
+  o: ItemResp | undefined,
+  versao: "v1" | "v2" | "v3" = "v1",
+): Estado | null =>
+  versao === "v3" ? estadoAutomacaoV3(o) : versao === "v2" ? estadoAutomacaoV2(o) : A.autoState(o);
 
 /**
  * Correção C1 — relatório de conversão só é "validado" com evidência completa.
@@ -167,7 +237,7 @@ export const estadoAutomacao = (o: ItemResp | undefined, v2 = false): Estado | n
  *  null = informação insuficiente.
  */
 export function statusConversao(d: Diagnostico): 0 | 1 | null {
-  if (ehV2(d)) return null; // v2: relatório de conversão fora da metodologia
+  if (ehV2(d) || ehV3(d)) return null; // v2/v3: relatório de conversão fora da metodologia
   const v = A.AUTO_WIN1.map((k: string) => {
     const o = d.items?.[k];
     if (!o || !["funcional", "melhoria", "nao_funciona"].includes(o.s ?? "")) return null;
@@ -185,7 +255,7 @@ export function statusConversao(d: Diagnostico): 0 | 1 | null {
 
 /** Itens de automação com janela 1 dia que ainda não têm validação completa do relatório. */
 export function conversaoPendente(d: Diagnostico): string[] {
-  if (ehV2(d)) return [];
+  if (ehV2(d) || ehV3(d)) return [];
   return A.AUTO_WIN1.filter((k: string) => {
     const o = d.items?.[k];
     if (!o || !["funcional", "melhoria", "nao_funciona"].includes(o.s ?? "")) return false;
@@ -196,7 +266,7 @@ export function conversaoPendente(d: Diagnostico): string[] {
 
 export function recomendacoes(d: Diagnostico, cfg: Config): Recomendacao[] {
   const recs = (A.genRecs(paraArtefato(d), cfg) as Recomendacao[]).filter(
-    (r) => !ehV2(d) || !/^x_(jan|rel)_/.test(r.id),
+    (r) => (!ehV2(d) && !ehV3(d)) || !/^x_(jan|rel)_/.test(r.id),
   );
   // C2: automação de janela 1 dia sem dados do relatório gera tarefa de validação (não presume validado).
   for (const k of conversaoPendente(d)) {
@@ -254,7 +324,7 @@ export function derivado(d: Diagnostico, cfg: Config) {
     crit: recs.filter((r) => r.priority === "critica").length,
     quick: recs.filter((r) => r.quick).length,
     fl: { ...base.fl, conv: statusConversao(d) },
-    regras: ehV2(d) ? METODOLOGIA_V2 : REGRAS_VERSAO,
+    regras: ehV3(d) ? METODOLOGIA_V3 : ehV2(d) ? METODOLOGIA_V2 : REGRAS_VERSAO,
   };
 }
 export const pendencias = (d: Diagnostico, cfg: Config) => A.pendingInfo(paraArtefato(d), cfg);
@@ -732,7 +802,7 @@ export function relatorioDiagnostico(ctx: CtxRelatorio): {
   const cenario = (base.text.split("RESUMO DO CENÁRIO ATUAL\n")[1] ?? "").split("\n")[0] ?? "";
   // Indicadores: apenas os efetivamente preenchidos, no período da metodologia do ciclo.
   const indicadores: string[] = [];
-  if (ehV2(d)) {
+  if (ehV2(d) || ehV3(d)) {
     const m = d.metrics?.m60 ?? {};
     for (const x of METRICAS_V2) {
       const v = m[x.k];
