@@ -627,6 +627,71 @@ export function useCancelamentos() {
   });
 }
 
+export type RelatorioCancelamento = {
+  id: string;
+  motivo_principal: string;
+  contexto: string | null;
+  problema: string | null;
+  tentou_retencao: boolean;
+  acao_retencao: string | null;
+  desfecho: string;
+  observacao: string | null;
+  autor_id: string;
+  autor_nome: string | null;
+  criado_em: string;
+  /** Status do envio ao Pipedrive (dcs_jobs) — mesmo padrão das notas (D51). */
+  status:
+    | "aguardando_autorizacao"
+    | "pendente"
+    | "processando"
+    | "concluido"
+    | "falha"
+    | "ambiguo"
+    | "cancelado";
+  erro: string | null;
+};
+/** Relatórios de cancelamento já registrados para um cliente (Incremento D, 01/12/2026). */
+export function useRelatoriosCancelamento(key: string) {
+  return useQuery({
+    queryKey: ["dcs", "relatorios-cancelamento", key],
+    queryFn: async () =>
+      rpc<RelatorioCancelamento[]>("dcs_relatorios_cancelamento_listar", { p_cliente_key: key }),
+  });
+}
+/**
+ * Registra o relatório estruturado de cancelamento e enfileira uma nota para o Pipedrive — mesmo
+ * padrão represado das notas e atividades manuais (D51/Etapa 12): fica "Aguardando Atualizar
+ * carteira" até o próximo lote, e só sai de fato quando o workflow n8n correspondente existir e
+ * estiver autorizado. Nunca altera o estágio do negócio nem cria/edita o registro em
+ * dcs_cancelamentos (que vem só do Pipedrive via sync).
+ */
+export function useRegistrarRelatorioCancelamento(key: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (r: {
+      motivoPrincipal: string;
+      contexto: string;
+      problema: string;
+      tentouRetencao: boolean;
+      acaoRetencao: string;
+      desfecho: string;
+      observacao: string;
+    }) =>
+      rpc<string>("dcs_registrar_relatorio_cancelamento", {
+        p_cliente_key: key,
+        p_motivo_principal: r.motivoPrincipal,
+        p_contexto: r.contexto || null,
+        p_problema: r.problema || null,
+        p_tentou_retencao: r.tentouRetencao,
+        p_acao_retencao: r.acaoRetencao || null,
+        p_desfecho: r.desfecho,
+        p_observacao: r.observacao || null,
+      }),
+    onSuccess: () =>
+      void qc.invalidateQueries({ queryKey: ["dcs", "relatorios-cancelamento", key] }),
+  });
+}
+
 /**
  * Metas (Prioridade 9) — metas mensais sobre indicadores reais já calculados no produto
  * (cobertura em dia, implementação de ações, onboarding concluído). Leitura liberada a todo
