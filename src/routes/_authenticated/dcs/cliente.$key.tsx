@@ -1114,7 +1114,8 @@ function Historico({
         {!diags.length ? (
           <p className="text-sm text-muted-foreground">Sem ciclos registrados.</p>
         ) : (
-          <table className="w-full text-sm">
+          <div className="dcs-tabela overflow-x-auto">
+          <table className="w-full min-w-[640px] text-sm">
             <thead className="text-left text-xs uppercase text-muted-foreground">
               <tr>
                 <th className="py-1">Ciclo</th>
@@ -1161,6 +1162,7 @@ function Historico({
               ))}
             </tbody>
           </table>
+          </div>
         )}
       </Painel>
       {base && atual && <Comparacao base={base} atual={atual} cfg={cfg} />}
