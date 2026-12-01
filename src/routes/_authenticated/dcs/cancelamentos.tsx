@@ -11,21 +11,50 @@
  *
  * Não calculamos taxa de churn (percentual sobre uma base de receita recorrente) — só o valor
  * registrado no Pipedrive no momento do cancelamento, rotulado como tal, nunca como "MRR".
+ *
+ * Incremento D (auditoria funcional, 01/12/2026): voltou ao menu principal (ver navegacao.ts) e
+ * ganhou o "Relatório de cancelamento" — formulário curto, salvo em dcs_relatorios_cancelamento e
+ * represado como nota ao Pipedrive (mesmo padrão de notas/atividades manuais, D51/Etapa 12: fica
+ * "Aguardando Atualizar carteira" até o workflow correspondente existir e ser autorizado). Nunca
+ * move o negócio de etapa nem cria/edita dcs_cancelamentos (que só vem do Pipedrive via sync).
  */
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
+import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import {
   useAcessoDcs,
   useAlertas,
   useCancelamentos,
   useCarteira,
+  useRegistrarRelatorioCancelamento,
+  useRelatoriosCancelamento,
   useUtilizacao,
+  type LinhaCarteira,
 } from "@/lib/dcs/dados";
-import { Estado, Kpi, Seletor, Tabela, Titulo, dataBR, moeda } from "@/components/dcs/ui";
+import { mensagemErro } from "@/lib/dcs/db";
+import {
+  cx,
+  dataBR,
+  dataHoraBR,
+  Estado,
+  Kpi,
+  Selo,
+  Seletor,
+  Tabela,
+  Titulo,
+  moeda,
+  type Tom,
+} from "@/components/dcs/ui";
 
 export const Route = createFileRoute("/_authenticated/dcs/cancelamentos")({
   component: Cancelamentos,
 });
+
+/** Cliente selecionado para registrar um relatório de cancelamento (dados já conhecidos, pré-preenchidos). */
+type AlvoRelatorio = { key: string; nome: string; owner_nome: string | null; motivoSugerido?: string };
 
 function Cancelamentos() {
   const acesso = useAcessoDcs();
@@ -34,6 +63,7 @@ function Cancelamentos() {
   const carteira = useCarteira(true);
   const alertas = useAlertas();
   const uso = useUtilizacao();
+  const [alvo, setAlvo] = useState<AlvoRelatorio | null>(null);
 
   const [periodo, setPeriodo] = useState("");
   const [resp, setResp] = useState("");
@@ -134,6 +164,7 @@ function Cancelamentos() {
               <th>Responsável</th>
               {fin && <th className="text-right">Valor (Pipedrive)</th>}
               <th>Motivo</th>
+              <th />
             </tr>
           </thead>
           <tbody>
@@ -144,6 +175,22 @@ function Cancelamentos() {
                 <td>{c.owner_nome ?? "—"}</td>
                 {fin && <td className="text-right tabular-nums">{moeda(c.valor)}</td>}
                 <td className="max-w-[320px] truncate">{c.motivo ?? "—"}</td>
+                <td className="text-right">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setAlvo({
+                        key: c.key,
+                        nome: c.nome ?? "—",
+                        owner_nome: c.owner_nome,
+                        ...(c.motivo ? { motivoSugerido: c.motivo } : {}),
+                      })
+                    }
+                    className="text-xs font-medium text-primary hover:underline"
+                  >
+                    Relatório
+                  </button>
+                </td>
               </tr>
             ))}
           </tbody>
@@ -159,16 +206,20 @@ function Cancelamentos() {
         <PainelClientes
           titulo={`Com risco identificado (${clientesEmRisco.length})`}
           linhas={clientesEmRisco}
+          abrirRelatorio={setAlvo}
         />
         <PainelClientes
           titulo={`Sem utilização (${clientesSemUso.length})`}
           linhas={clientesSemUso}
+          abrirRelatorio={setAlvo}
         />
         <PainelClientes
           titulo={`Sem acompanhamento agendado (${clientesSemAcompanhamento.length})`}
           linhas={clientesSemAcompanhamento}
+          abrirRelatorio={setAlvo}
         />
       </div>
+      <RelatorioCancelamentoSheet alvo={alvo} fechar={() => setAlvo(null)} />
     </>
   );
 }
@@ -176,11 +227,13 @@ function Cancelamentos() {
 function PainelClientes({
   titulo,
   linhas,
+  abrirRelatorio,
 }: {
   titulo: string;
-  linhas: ReturnType<typeof useCarteira>["data"];
+  linhas: LinhaCarteira[];
+  abrirRelatorio: (a: AlvoRelatorio) => void;
 }) {
-  const lista = linhas ?? [];
+  const lista = linhas;
   return (
     <div className="rounded-xl border bg-card p-4 shadow-[var(--glow-sm)]">
       <h3 className="mb-2 text-sm font-semibold">{titulo}</h3>
@@ -189,11 +242,28 @@ function PainelClientes({
       ) : (
         <ul className="max-h-64 space-y-1 overflow-y-auto text-sm">
           {lista.slice(0, 50).map((l) => (
-            <li key={l.c.key}>
-              <Link to="/dcs/cliente/$key" params={{ key: l.c.key }} className="hover:text-primary">
-                {l.c.nome}
-              </Link>
-              <span className="ml-1 text-xs text-muted-foreground">{l.c.owner_nome ?? "—"}</span>
+            <li key={l.c.key} className="flex items-center justify-between gap-2">
+              <span className="min-w-0 truncate">
+                <Link
+                  to="/dcs/cliente/$key"
+                  params={{ key: l.c.key }}
+                  className="hover:text-primary"
+                >
+                  {l.c.nome}
+                </Link>
+                <span className="ml-1 text-xs text-muted-foreground">
+                  {l.c.owner_nome ?? "—"}
+                </span>
+              </span>
+              <button
+                type="button"
+                onClick={() =>
+                  abrirRelatorio({ key: l.c.key, nome: l.c.nome, owner_nome: l.c.owner_nome })
+                }
+                className="shrink-0 text-xs font-medium text-primary hover:underline"
+              >
+                Relatório
+              </button>
             </li>
           ))}
           {lista.length > 50 && (
@@ -204,5 +274,224 @@ function PainelClientes({
         </ul>
       )}
     </div>
+  );
+}
+
+const STATUS_RELATORIO: Record<string, [string, Tom]> = {
+  aguardando_autorizacao: ["Aguardando Atualizar carteira", "aviso"],
+  pendente: ["Na fila de envio", "info"],
+  processando: ["Enviando…", "info"],
+  concluido: ["Registrado no Pipedrive", "ok"],
+  falha: ["Falha no envio", "critico"],
+  ambiguo: ["Falha no envio", "critico"],
+  cancelado: ["Cancelado", "neutro"],
+};
+
+/**
+ * Formulário curto de relatório de cancelamento (Incremento D): os 7 campos pedidos, com
+ * cliente/responsável/data já preenchidos a partir do alvo selecionado. Campos condicionais —
+ * "Ação realizada" só aparece se houve tentativa de retenção. Mostra os relatórios já registrados
+ * para o mesmo cliente, com o status real de envio ao Pipedrive (nunca sucesso falso).
+ */
+function RelatorioCancelamentoSheet({
+  alvo,
+  fechar,
+}: {
+  alvo: AlvoRelatorio | null;
+  fechar: () => void;
+}) {
+  const registrar = useRegistrarRelatorioCancelamento(alvo?.key ?? "");
+  const anteriores = useRelatoriosCancelamento(alvo?.key ?? "");
+  const [motivoPrincipal, setMotivoPrincipal] = useState("");
+  const [contexto, setContexto] = useState("");
+  const [problema, setProblema] = useState("");
+  const [tentouRetencao, setTentouRetencao] = useState<"" | "sim" | "nao">("");
+  const [acaoRetencao, setAcaoRetencao] = useState("");
+  const [desfecho, setDesfecho] = useState("");
+  const [observacao, setObservacao] = useState("");
+  const limpar = () => {
+    setMotivoPrincipal("");
+    setContexto("");
+    setProblema("");
+    setTentouRetencao("");
+    setAcaoRetencao("");
+    setDesfecho("");
+    setObservacao("");
+  };
+  const enviar = () => {
+    if (!motivoPrincipal.trim() || tentouRetencao === "" || !desfecho.trim()) return;
+    registrar.mutate(
+      {
+        motivoPrincipal: motivoPrincipal.trim(),
+        contexto: contexto.trim(),
+        problema: problema.trim(),
+        tentouRetencao: tentouRetencao === "sim",
+        acaoRetencao: acaoRetencao.trim(),
+        desfecho: desfecho.trim(),
+        observacao: observacao.trim(),
+      },
+      {
+        onSuccess: () => {
+          limpar();
+          toast.success(
+            "Relatório registrado. A nota no Pipedrive fica represada até o próximo Atualizar carteira.",
+          );
+        },
+        onError: (e) => toast.error(mensagemErro(e)),
+      },
+    );
+  };
+  return (
+    <Sheet
+      open={!!alvo}
+      onOpenChange={(o) => {
+        if (!o) {
+          fechar();
+          limpar();
+        }
+      }}
+    >
+      <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-lg">
+        {alvo && (
+          <div className="mt-2 space-y-4">
+            <div>
+              <SheetTitle className="pr-6 text-base">
+                Relatório de cancelamento · {alvo.nome}
+              </SheetTitle>
+              <p className="mt-1 text-sm text-muted-foreground">
+                {alvo.owner_nome ?? "Sem responsável"} · Data: hoje (preenchida automaticamente ao
+                registrar)
+              </p>
+            </div>
+            <div className="space-y-3">
+              <label className="block text-sm">
+                <span className="mb-1 block font-medium">Motivo principal *</span>
+                <input
+                  value={motivoPrincipal}
+                  onChange={(e) => setMotivoPrincipal(e.target.value)}
+                  placeholder={alvo.motivoSugerido ?? "Ex.: preço, concorrência, falta de uso…"}
+                  className="h-9 w-full rounded-md border bg-card px-2 text-sm"
+                />
+              </label>
+              <label className="block text-sm">
+                <span className="mb-1 block font-medium">Contexto resumido</span>
+                <Textarea
+                  rows={2}
+                  value={contexto}
+                  onChange={(e) => setContexto(e.target.value)}
+                  placeholder="O que levou a esse pedido, resumidamente"
+                />
+              </label>
+              <label className="block text-sm">
+                <span className="mb-1 block font-medium">Problema identificado</span>
+                <Textarea
+                  rows={2}
+                  value={problema}
+                  onChange={(e) => setProblema(e.target.value)}
+                  placeholder="Causa raiz, se identificada (opcional)"
+                />
+              </label>
+              <div>
+                <span className="mb-1 block text-sm font-medium">
+                  Houve tentativa de retenção? *
+                </span>
+                <div className="flex gap-2">
+                  {(["sim", "nao"] as const).map((v) => (
+                    <button
+                      key={v}
+                      type="button"
+                      onClick={() => setTentouRetencao(v)}
+                      className={cx(
+                        "h-9 rounded-md border px-3 text-sm",
+                        tentouRetencao === v
+                          ? "border-primary bg-primary-soft text-primary"
+                          : "bg-card text-muted-foreground",
+                      )}
+                    >
+                      {v === "sim" ? "Sim" : "Não"}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {/* Campo condicional (o pedido explicitamente pede isso): só aparece quando há
+                  tentativa de retenção a descrever — evita pergunta redundante. */}
+              {tentouRetencao === "sim" && (
+                <label className="block text-sm">
+                  <span className="mb-1 block font-medium">Ação realizada</span>
+                  <Textarea
+                    rows={2}
+                    value={acaoRetencao}
+                    onChange={(e) => setAcaoRetencao(e.target.value)}
+                    placeholder="O que foi oferecido/feito para tentar reter"
+                  />
+                </label>
+              )}
+              <label className="block text-sm">
+                <span className="mb-1 block font-medium">Desfecho *</span>
+                <Textarea
+                  rows={2}
+                  value={desfecho}
+                  onChange={(e) => setDesfecho(e.target.value)}
+                  placeholder="Resultado final — cancelou, reverteu, aguardando…"
+                />
+              </label>
+              <label className="block text-sm">
+                <span className="mb-1 block font-medium">Observação complementar</span>
+                <Textarea
+                  rows={2}
+                  value={observacao}
+                  onChange={(e) => setObservacao(e.target.value)}
+                  placeholder="Opcional"
+                />
+              </label>
+              <p className="text-xs text-muted-foreground">
+                Ao registrar, fica salvo aqui e uma nota estruturada entra na fila para o
+                Pipedrive — o envio real só acontece no próximo "Atualizar carteira"
+                (Integrações).
+              </p>
+              <Button
+                className="w-full"
+                disabled={
+                  !motivoPrincipal.trim() ||
+                  tentouRetencao === "" ||
+                  !desfecho.trim() ||
+                  registrar.isPending
+                }
+                onClick={enviar}
+              >
+                {registrar.isPending ? "Registrando…" : "Registrar relatório"}
+              </Button>
+            </div>
+            {!!anteriores.data?.length && (
+              <div className="border-t pt-3">
+                <h3 className="mb-2 text-sm font-semibold">
+                  Relatórios já registrados ({anteriores.data.length})
+                </h3>
+                <ul className="space-y-2">
+                  {anteriores.data.map((r) => {
+                    const [rot, tom] = STATUS_RELATORIO[r.status] ?? [r.status, "neutro" as Tom];
+                    return (
+                      <li key={r.id} className="rounded-lg border bg-surface-2 p-2.5 text-sm">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-xs text-muted-foreground">
+                            {r.autor_nome ?? "Analista"} · {dataHoraBR(r.criado_em)}
+                          </span>
+                          <Selo tom={tom}>{rot}</Selo>
+                        </div>
+                        <p className="mt-1 font-medium">{r.motivo_principal}</p>
+                        <p className="text-xs text-muted-foreground">
+                          Tentou retenção: {r.tentou_retencao ? "Sim" : "Não"} · Desfecho:{" "}
+                          {r.desfecho}
+                        </p>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            )}
+          </div>
+        )}
+      </SheetContent>
+    </Sheet>
   );
 }
