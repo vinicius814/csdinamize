@@ -18,6 +18,7 @@ import {
   usePipelineOnboarding,
   hojeSP,
 } from "@/lib/dcs/dados";
+import { PhoneCall } from "lucide-react";
 import { IndicadoresSemUso } from "@/components/dcs/Utilizacao";
 import { MinhaOperacaoHoje } from "@/components/dcs/Hoje";
 import { Equipe } from "./equipe";
@@ -67,11 +68,26 @@ function VisaoGeral() {
     () => [...(onb.data?.values() ?? [])].reduce((s, arr) => s + arr.length, 0),
     [onb.data],
   );
-  const cancelamentos30d = useMemo(() => {
-    const hoje = hojeSP();
-    const desde = new Date(Date.parse(hoje + "T12:00:00Z") - 30 * 864e5).toISOString().slice(0, 10);
-    return (cancelamentos.data ?? []).filter((c) => (c.cancelado_em ?? "") >= desde).length;
-  }, [cancelamentos.data]);
+  // P1 (auditoria funcional, 01/12/2026): indicadores de cancelamento agora seguem o MESMO
+  // período selecionado na Visão geral (antes era sempre uma janela fixa de 30 dias) —
+  // reaproveita dcs_cancelamentos (já usado por /dcs/cancelamentos), sem consulta nova.
+  const cancPeriodo = useMemo(() => {
+    const todos = cancelamentos.data ?? [];
+    const atual = I.cancelamentosPeriodo(todos, b.desde, b.ate);
+    const ant = I.periodoAnterior(b.desde, b.ate);
+    const anterior = I.cancelamentosPeriodo(todos, ant.desde, ant.ate);
+    return { ...atual, anterior: anterior.qtd };
+  }, [cancelamentos.data, b.desde, b.ate]);
+  // "Contatos efetivos no período": só é exato quando o período termina hoje (ver `dias`,
+  // contado a partir de hoje) — nas demais janelas (ex.: mês passado) mostramos indisponível
+  // em vez de aproximar errado.
+  const diasJanela = useMemo(
+    () => Math.round((Date.parse(b.ate) - Date.parse(b.desde)) / 864e5),
+    [b.desde, b.ate],
+  );
+  const contatosEfetivosPeriodo = b.ateHoje
+    ? b.linhas.filter((l) => l.dias != null && l.dias <= diasJanela).length
+    : null;
   const r = useMemo(() => {
     const k = I.kpis(b.linhas);
     return {
@@ -195,10 +211,25 @@ function VisaoGeral() {
             to="/dcs/onboarding"
           />
           <Kpi
-            rotulo="Cancelamentos (30 dias)"
-            valor={cancelamentos30d}
-            tom={cancelamentos30d > 0 ? "aviso" : "neutro"}
+            rotulo="Cancelamentos (no período)"
+            valor={cancPeriodo.qtd}
+            detalhe={
+              cancPeriodo.anterior
+                ? `${cancPeriodo.anterior} no período anterior`
+                : "sem cancelamentos no período anterior"
+            }
+            tom={cancPeriodo.qtd > 0 ? "aviso" : "neutro"}
             to="/dcs/cancelamentos"
+          />
+          <Kpi
+            rotulo="Contatos efetivos (no período)"
+            valor={contatosEfetivosPeriodo ?? "—"}
+            detalhe={
+              contatosEfetivosPeriodo == null
+                ? "indisponível para este período (só exato quando termina hoje)"
+                : "clientes com último contato efetivo dentro do período"
+            }
+            icone={<PhoneCall />}
           />
         </div>
 
@@ -480,6 +511,58 @@ function VisaoGeral() {
               to="/dcs/planos"
               search={{ status: "aguardando_cliente" }}
             />
+          </div>
+        </Secao>
+
+        <Secao
+          titulo="Cancelamentos no período"
+          link={{ to: "/dcs/cancelamentos", rotulo: "Ver cancelamentos e retenção" }}
+        >
+          <div className="grid gap-4 xl:grid-cols-3">
+            <div className="rounded-xl border bg-card p-4 shadow-[var(--glow-sm)]">
+              <p className="text-xs text-muted-foreground">Cancelamentos no período</p>
+              <p className="text-2xl font-semibold tabular-nums">{cancPeriodo.qtd}</p>
+              {fin && (
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {moeda(cancPeriodo.valor)} — valor do Pipedrive no momento do cancelamento, não é
+                  taxa de churn
+                </p>
+              )}
+              <p className="mt-2 text-xs text-muted-foreground">
+                Período anterior de mesma duração: {cancPeriodo.anterior} cancelamento(s)
+                {cancPeriodo.anterior > 0 && cancPeriodo.qtd !== cancPeriodo.anterior
+                  ? ` (${cancPeriodo.qtd > cancPeriodo.anterior ? "+" : ""}${cancPeriodo.qtd - cancPeriodo.anterior})`
+                  : ""}
+              </p>
+            </div>
+            <Painel titulo="Principais motivos">
+              {cancPeriodo.motivos.length ? (
+                <Ranking
+                  itens={cancPeriodo.motivos.slice(0, 6).map((m) => ({
+                    id: m.motivo,
+                    rotulo: m.motivo,
+                    valor: m.n,
+                    total: cancPeriodo.qtd,
+                  }))}
+                />
+              ) : (
+                <Vazio titulo="Nenhum cancelamento no período" />
+              )}
+            </Painel>
+            <Painel titulo="Por responsável de CS">
+              {cancPeriodo.responsaveis.length ? (
+                <Ranking
+                  itens={cancPeriodo.responsaveis.slice(0, 6).map((r2) => ({
+                    id: r2.responsavel,
+                    rotulo: r2.responsavel,
+                    valor: r2.n,
+                    total: cancPeriodo.qtd,
+                  }))}
+                />
+              ) : (
+                <Vazio titulo="Nenhum cancelamento no período" />
+              )}
+            </Painel>
           </div>
         </Secao>
 
