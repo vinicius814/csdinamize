@@ -1187,10 +1187,12 @@ function ProximasAcoes({ fila }: { fila: { l: LinhaCarteira; pri: PriOp }[] }) {
 }
 
 /**
- * D46 (25/11/2026), corrigido em 30/11/2026 (P0 da auditoria funcional): board por etapa REAL do
- * negócio no Pipedrive (stage_id), na ordem real do funil — não mais por status de diagnóstico.
- * Mesmas linhas já filtradas pela tela. Cards enriquecidos (P1, 30/11/2026): índice do
- * diagnóstico, ações abertas/atrasadas e próximo contato agendado, além do que já havia.
+ * D46 (25/11/2026), corrigido em 30/11/2026: board por etapa REAL do negócio no Pipedrive
+ * (stage_id), na ordem real do funil. Correção adicional (auditoria funcional, P0): o Kanban
+ * quebrava em grade (1/2/4 colunas por linha conforme a largura), o que não é um Kanban de
+ * verdade — colunas ficavam fora de ordem visual e a rolagem virava a página inteira para baixo.
+ * Agora é uma faixa horizontal única (flex, sem quebra de linha), com rolagem só dentro do board,
+ * colunas de largura fixa e consistente, igual em desktop/tablet/mobile.
  */
 function KanbanCarteira({
   linhas,
@@ -1205,14 +1207,24 @@ function KanbanCarteira({
 }) {
   const colunas = colunasKanbanPipeline(cfg);
   return (
-    <div className="grid grid-cols-1 gap-4 overflow-x-auto pb-2 sm:grid-cols-2 xl:grid-cols-4">
+    <div
+      role="list"
+      aria-label="Etapas do pipeline"
+      className="flex gap-3 overflow-x-auto overflow-y-hidden pb-2"
+    >
       {colunas.map((col) => {
         const ls = linhas.get(col.id) ?? [];
         return (
-          <div key={col.id} className="flex min-w-0 flex-col rounded-xl border bg-card">
+          <div
+            key={col.id}
+            role="listitem"
+            className="flex w-[280px] shrink-0 flex-col rounded-xl border bg-card"
+          >
             <div className="flex items-center justify-between gap-2 border-b px-3 py-2.5">
-              <span className="text-sm font-semibold">{col.rotulo}</span>
-              <span className="rounded-full bg-muted px-1.5 text-[11px] font-semibold tabular-nums text-muted-foreground">
+              <span className="truncate text-sm font-semibold" title={col.rotulo}>
+                {col.rotulo}
+              </span>
+              <span className="shrink-0 rounded-full bg-muted px-1.5 text-[11px] font-semibold tabular-nums text-muted-foreground">
                 {ls.length}
               </span>
             </div>
