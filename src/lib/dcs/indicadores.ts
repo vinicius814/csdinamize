@@ -311,3 +311,53 @@ export function evolucaoIndices(ciclos: CicloInd[]) {
   }
   return r;
 }
+
+/** Linha mínima de cancelamento usada pelos indicadores (mesmo formato de useCancelamentos). */
+export type CancelamentoInd = {
+  cancelado_em: string | null;
+  owner_nome: string | null;
+  motivo: string | null;
+  valor: number | null;
+};
+/**
+ * P1 (auditoria funcional, 01/12/2026): indicadores de cancelamento no período selecionado da
+ * Visão geral — quantidade, valor (rotulado como valor do Pipedrive, nunca como churn/MRR),
+ * principais motivos e distribuição por responsável. Reaproveita o mesmo dado já usado pela
+ * página /dcs/cancelamentos (dcs_cancelamentos); nenhuma consulta nova.
+ */
+export function cancelamentosPeriodo(todos: CancelamentoInd[], desde: string, ate: string) {
+  const no = todos.filter(
+    (c) => !!c.cancelado_em && c.cancelado_em >= desde && c.cancelado_em <= ate,
+  );
+  const valor = no.reduce((s, c) => s + (c.valor ?? 0), 0);
+  const porMotivo = new Map<string, number>();
+  const porResponsavel = new Map<string, number>();
+  for (const c of no) {
+    const m = c.motivo ?? "Sem motivo registrado";
+    porMotivo.set(m, (porMotivo.get(m) ?? 0) + 1);
+    const r = c.owner_nome ?? "Sem responsável";
+    porResponsavel.set(r, (porResponsavel.get(r) ?? 0) + 1);
+  }
+  return {
+    qtd: no.length,
+    valor,
+    motivos: [...porMotivo.entries()]
+      .map(([motivo, n]) => ({ motivo, n }))
+      .sort((a, b) => b.n - a.n),
+    responsaveis: [...porResponsavel.entries()]
+      .map(([responsavel, n]) => ({ responsavel, n }))
+      .sort((a, b) => b.n - a.n),
+  };
+}
+/** Período anterior de mesma duração (para "comparação com período anterior"). */
+export function periodoAnterior(desde: string, ate: string): { desde: string; ate: string } {
+  const dias = Math.round((Date.parse(ate) - Date.parse(desde)) / 864e5) + 1;
+  const ateAnt = new Date(desde.slice(0, 10) + "T12:00:00Z");
+  ateAnt.setUTCDate(ateAnt.getUTCDate() - 1);
+  const desdeAnt = new Date(ateAnt);
+  desdeAnt.setUTCDate(desdeAnt.getUTCDate() - (dias - 1));
+  return {
+    desde: desdeAnt.toISOString().slice(0, 10),
+    ate: ateAnt.toISOString().slice(0, 10),
+  };
+}
