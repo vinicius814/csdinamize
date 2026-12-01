@@ -1,4 +1,5 @@
 import {
+  Ban,
   Briefcase,
   LayoutDashboard,
   PlugZap,
@@ -43,7 +44,8 @@ export function itemPermitido(
  *   Radar de inteligência  → Carteira de clientes, modo Radar
  *   Gestão da equipe       → Visão geral, seção "Gestão da equipe" (admin)
  *   Cobertura de CS        → Visão geral, seção "Cobertura de CS"
- *   Cancelamentos/retenção → Visão geral (indicador) e filtros do Radar
+ *   Cancelamentos/retenção → voltou ao menu em 01/12/2026 (pedido explícito do prompt
+ *                             de evolução do produto); o indicador na Visão geral continua
  *   Inteligência gerencial → Visão geral, seção "Inteligência de utilização"
  *   Assistente e metas     → removido do menu principal, rota preservada
  *   Histórico de diagnóst. → acessível pela aba Histórico de cada Cliente 360
@@ -79,6 +81,13 @@ export const NAV: ItemNav[] = [
     icone: CalendarCheck2,
     mod: "atividades",
     grupo: "Atividades",
+  },
+  {
+    to: "/dcs/cancelamentos",
+    rotulo: "Cancelamentos",
+    icone: Ban,
+    mod: "cancelamentos",
+    grupo: "Cancelamentos",
   },
   {
     to: "/dcs/usuarios",
@@ -117,7 +126,6 @@ const TITULO_ROTA_SEM_MENU: [string, string][] = [
   ["/dcs/planos", "Oportunidades de melhoria"],
   ["/dcs/equipe", "Gestão da equipe"],
   ["/dcs/cobertura", "Cobertura de CS"],
-  ["/dcs/cancelamentos", "Cancelamentos e retenção"],
   ["/dcs/alertas", "Radar de inteligência"],
   ["/dcs/inteligencia", "Inteligência gerencial"],
   ["/dcs/assistente", "Assistente e metas"],
