@@ -2347,6 +2347,60 @@ export type Database = {
         }
         Relationships: []
       }
+      dcs_relatorios_cancelamento: {
+        Row: {
+          acao_retencao: string | null
+          autor_id: string
+          cliente_key: string
+          contexto: string | null
+          criado_em: string
+          desfecho: string
+          id: string
+          job_id: string | null
+          motivo_principal: string
+          observacao: string | null
+          problema: string | null
+          tentou_retencao: boolean
+        }
+        ComputedFields: never
+        Insert: {
+          acao_retencao?: string | null
+          autor_id: string
+          cliente_key: string
+          contexto?: string | null
+          criado_em?: string
+          desfecho: string
+          id?: string
+          job_id?: string | null
+          motivo_principal: string
+          observacao?: string | null
+          problema?: string | null
+          tentou_retencao?: boolean
+        }
+        Update: {
+          acao_retencao?: string | null
+          autor_id?: string
+          cliente_key?: string
+          contexto?: string | null
+          criado_em?: string
+          desfecho?: string
+          id?: string
+          job_id?: string | null
+          motivo_principal?: string
+          observacao?: string | null
+          problema?: string | null
+          tentou_retencao?: boolean
+        }
+        Relationships: [
+          {
+            foreignKeyName: "dcs_relatorios_cancelamento_cliente_key_fkey"
+            columns: ["cliente_key"]
+            isOneToOne: false
+            referencedRelation: "dcs_clientes"
+            referencedColumns: ["key"]
+          },
+        ]
+      }
       dcs_responsaveis: {
         Row: {
           ativo: boolean
@@ -4080,6 +4134,19 @@ export type Database = {
         Args: { p_ator: string; p_horas: number; p_user: string }
         Returns: undefined
       }
+      dcs_registrar_relatorio_cancelamento: {
+        Args: {
+          p_acao_retencao: string
+          p_cliente_key: string
+          p_contexto: string
+          p_desfecho: string
+          p_motivo_principal: string
+          p_observacao: string
+          p_problema: string
+          p_tentou_retencao: boolean
+        }
+        Returns: string
+      }
       dcs_registrar_tipos_atividade: {
         Args: { p_tipos: Json }
         Returns: number
@@ -4088,6 +4155,24 @@ export type Database = {
       dcs_reivindicar_acesso: {
         Args: Record<PropertyKey, never>
         Returns: boolean
+      }
+      dcs_relatorios_cancelamento_listar: {
+        Args: { p_cliente_key: string }
+        Returns: {
+          acao_retencao: string
+          autor_id: string
+          autor_nome: string
+          contexto: string
+          criado_em: string
+          desfecho: string
+          erro: string
+          id: string
+          motivo_principal: string
+          observacao: string
+          problema: string
+          status: string
+          tentou_retencao: boolean
+        }[]
       }
       dcs_reprocessar_registro: { Args: { p_diag: string }; Returns: string }
       dcs_reservar_jobs: {
