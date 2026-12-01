@@ -31,7 +31,7 @@ import { proximoElegivel } from "@/lib/dcs/fila";
 import { agruparPorCausaRaiz } from "@/lib/dcs/plano";
 import { nomeEtapaOnboarding, ETAPA_CANCELAMENTO_ONBOARDING } from "@/lib/dcs/onboarding";
 import { TIPO as TIPO_ALERTA, detalhe as detalheAlerta } from "./alertas";
-import type { DcsAtividade, DcsNota, DcsPipelineOnboarding, DcsRisco } from "@/lib/dcs/db";
+import type { DcsAlerta, DcsPipelineOnboarding } from "@/lib/dcs/db";
 
 const buscaCarteira = () => {
   try {
@@ -195,7 +195,7 @@ function Cliente() {
                         : "concluido"
                   }
                   diag={atual}
-                  aoAbrirAba={(a) => setAba(a)}
+                  aoAbrirAba={(a) => setAba(a === "historico" ? "resumo" : a)}
                   utilizacao={{ atual: uso, ownerId: dados.cliente.owner_id, mrr: dados.mrr }}
                 />
                 <Button variant="outline" size="sm" asChild>
@@ -326,6 +326,8 @@ function Cliente() {
             <ResumoHistorico
               clienteKey={key}
               nome={dados.cliente.nome}
+              dealId={dados.cliente.deal_id}
+              dealIds={dados.cliente.deal_ids}
               riscos={dados.riscos}
               onboarding={dados.onboarding}
               diags={dados.diagnosticos}
@@ -461,6 +463,8 @@ type ItemLinha = { data: string; tipo: string; titulo: string; sub?: string };
 function ResumoHistorico({
   clienteKey,
   nome,
+  dealId,
+  dealIds,
   riscos,
   onboarding,
   diags,
@@ -469,7 +473,9 @@ function ResumoHistorico({
 }: {
   clienteKey: string;
   nome: string;
-  riscos: DcsRisco[];
+  dealId: number;
+  dealIds: number[];
+  riscos: DcsAlerta[];
   onboarding: DcsPipelineOnboarding[];
   diags: DcsDiagnostico[];
   eu?: string | undefined;
@@ -486,14 +492,14 @@ function ResumoHistorico({
           data: a.data,
           tipo: "atividade",
           titulo: a.assunto ?? a.tipo ?? "Atividade",
-          sub: a.owner_nome ?? undefined,
+          ...(a.owner_nome ? { sub: a.owner_nome } : {}),
         });
     for (const n of notas.data ?? [])
       itens.push({
         data: n.criado_em.slice(0, 10),
         tipo: "nota",
         titulo: n.texto.length > 140 ? n.texto.slice(0, 140) + "…" : n.texto,
-        sub: n.autor_nome ?? undefined,
+        ...(n.autor_nome ? { sub: n.autor_nome } : {}),
       });
     for (const d of diags)
       if (d.status === "concluido" && d.concluido_em)
@@ -520,6 +526,32 @@ function ResumoHistorico({
   };
   return (
     <div className="space-y-4">
+      {/* Negócios relacionados (resumo executivo): voltou a existir após ter sido removida por
+          engano do cabeçalho nesta mesma rodada — uma organização pode ter vários negócios. */}
+      {dealIds.length > 1 && (
+        <Painel titulo="Negócios relacionados">
+          <ul className="space-y-1.5 text-sm">
+            {dealIds.map((id) => (
+              <li key={id} className="flex items-center justify-between gap-2">
+                <span>
+                  Negócio #{id}
+                  {id === dealId && <span className="ml-1 text-xs text-muted-foreground">(principal)</span>}
+                </span>
+                <Button variant="ghost" size="sm" asChild>
+                  <a
+                    href={pipedriveDeal(id)}
+                    target="_blank"
+                    rel="noreferrer"
+                    aria-label={`Abrir negócio #${id} no Pipedrive`}
+                  >
+                    <ExternalLink className="h-3.5 w-3.5" aria-hidden />
+                  </a>
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </Painel>
+      )}
       {riscos.length > 0 && (
         <Painel titulo={`Riscos (${riscos.length})`}>
           <ul className="space-y-2 text-sm">
