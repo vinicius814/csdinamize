@@ -16,10 +16,10 @@ describe("metodologia v2 (D27)", () => {
   it("matriz sem relatório: rel=n não rebaixa mais para melhoria; v1 continua igual", () => {
     const o: M.ItemResp = { sub: { impl: "s", ativa: "s", func: "s", rel: "n", melh: "n" } };
     expect(M.estadoAutomacao(o)).toBe("melhoria");
-    expect(M.estadoAutomacao(o, true)).toBe("funcional");
+    expect(M.estadoAutomacao(o, "v2")).toBe("funcional");
   });
   it("classificação v2 completa", () => {
-    const e = (sub: NonNullable<M.ItemResp["sub"]>) => M.estadoAutomacao({ sub }, true);
+    const e = (sub: NonNullable<M.ItemResp["sub"]>) => M.estadoAutomacao({ sub }, "v2");
     expect(e({ impl: "n" })).toBe("nao_impl");
     expect(e({ impl: "s", ativa: "n" })).toBe("nao_funciona");
     expect(e({ impl: "s", ativa: "s", func: "n" })).toBe("nao_funciona");
