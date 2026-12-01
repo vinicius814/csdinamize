@@ -62,9 +62,11 @@ describe("índice de aproveitamento", () => {
     expect(M.faixa(sc, cfg)?.l).toBe("Alto aproveitamento");
   });
   it("dependência: WhatsApp ausente dispensa perguntas dependentes", () => {
+    // P1 (refinamento final do questionário, 01/12/2026): mul_coord (também dependente de mul_wa)
+    // saiu da análise padrão (virou role="hide") — só mul_waauto continua dependente.
     const sc1 = M.calcularIndice({ items: {} }, cfg);
     const sc2 = M.calcularIndice({ items: { mul_wa: { s: "nao_impl" } } }, cfg);
-    expect(sc2.total).toBe(sc1.total - 2);
+    expect(sc2.total).toBe(sc1.total - 1);
   });
   it("itens essenciais pesam 1,5", () => {
     // tec_dom (essencial) funcional + tec_form (comum) não implementado na categoria técnica
