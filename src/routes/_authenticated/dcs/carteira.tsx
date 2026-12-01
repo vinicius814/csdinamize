@@ -684,7 +684,7 @@ function Carteira() {
               <div
                 role="group"
                 aria-label="Modo de visualização"
-                className="grid w-full min-w-0 grid-cols-2 items-center rounded-lg border bg-card p-0.5 text-sm sm:inline-flex sm:h-9 sm:w-auto sm:flex-wrap"
+                className="grid w-full min-w-0 grid-cols-2 items-center rounded-lg border bg-card p-0.5 text-sm lg:inline-flex lg:h-9 lg:w-auto"
               >
                 <button
                   type="button"
@@ -737,7 +737,7 @@ function Carteira() {
                   aria-pressed={modo === "proximas_acoes"}
                   onClick={() => alternarModo("proximas_acoes")}
                   className={cx(
-                    "col-span-2 inline-flex h-8 items-center justify-center gap-1.5 rounded-md px-2.5 sm:col-span-1",
+                    "col-span-2 inline-flex h-8 items-center justify-center gap-1.5 rounded-md px-2.5 lg:col-span-1",
                     modo === "proximas_acoes"
                       ? "bg-primary-soft text-primary"
                       : "text-muted-foreground",
