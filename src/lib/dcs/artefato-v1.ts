@@ -601,6 +601,16 @@ const CATS = [
         "Base maior e mais qualificada",
       ),
       I(
+        "lp",
+        "Uso de landing pages",
+        "media",
+        "media",
+        "ambos",
+        14,
+        "Criar landing pages dedicadas para as principais campanhas e ofertas",
+        "Página de destino focada aumenta a taxa de conversão da campanha",
+      ),
+      I(
         "exit",
         "Pop-up de intenção de saída",
         "alta",
@@ -1019,7 +1029,14 @@ CATS.forEach((c) =>
 const ITEMS = CATS.flatMap((c) => c.items);
 const ITEM_BY = Object.fromEntries(ITEMS.map((i) => [i.key, i]));
 const CAT_BY = Object.fromEntries(CATS.map((c) => [c.id, c]));
-/* ===== Estrutura simplificada (v2) =====
+/* P1 (refinamento final do questionário, 01/12/2026): três perguntas principais removidas da
+   análise padrão (cap_segpop, cap_intbv, mul_coord — pedido explícito do Vinícius) e uma nova
+   adicionada (cap_lp — Uso de landing pages). Única exceção documentada à regra "não editar
+   aqui": usa o próprio mecanismo role="hide" já previsto neste arquivo (chave fora do MAIN_DEF =
+   preservada nos dados, sem pergunta e sem pontuação) — não reinterpreta o artefato original,
+   só usa a extensão que ele já oferece. Dados de ciclos anteriores que responderam essas 3
+   perguntas continuam no banco, só deixam de contar no índice.
+   ===== Estrutura simplificada (v2) =====
    main = pergunta sempre visível (pontua); sub = detalhe condicional (só gera recomendação específica);
    hide = preservado nos dados, sem pergunta e sem pontuação. As chaves antigas foram mantidas para não perder diagnósticos. */
 const MAIN_DEF = {
@@ -1083,21 +1100,13 @@ const MAIN_DEF = {
     ],
     subsAlways: 1,
   },
-  cap_segpop: {
-    q: "Qualidade da estratégia de exibição e segmentação dos pop-ups",
-    needs: "cap_popup",
-  },
-  cap_intbv: { q: "Integração da captação com a automação de boas-vindas" },
+  cap_lp: { q: "Uso de landing pages" },
   mul_wa: { q: "Utilização do WhatsApp", subs: ["mul_perm"], subsAlways: 1 },
   mul_waauto: {
     q: "WhatsApp em campanhas e automações",
     subs: ["mul_wacamp", "mul_wacart"],
     needs: "mul_wa",
     subsAlways: 1,
-  },
-  mul_coord: {
-    q: "Integração estratégica entre e-mail e WhatsApp",
-    needs: "mul_wa",
   },
   mul_sms: {
     q: "Outros canais disponíveis (SMS e Web Push)",
