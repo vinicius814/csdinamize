@@ -45,6 +45,16 @@ const ESTADOS: [M.Estado, string, string][] = [
   ["nao_impl", "Ausente", "Não implementado"],
   ["na", "N/A", "Não se aplica"],
 ];
+/** P1 (refinamento final do questionário, 01/12/2026): metodologia v3 — só OK/Pendente/N-A.
+ * "Pendente" grava o mesmo valor que "Falha" já gravava ("nao_funciona") — nenhuma mudança no
+ * cálculo do índice, só menos botões. Respostas antigas em "Melhorar"/"Ausente" nunca são
+ * convertidas; continuam no banco e aparecem como "herdado" quando não baterem com nenhum botão. */
+const ESTADOS_V3: [M.Estado, string, string][] = [
+  ["funcional", "OK", "Configurado e funcional"],
+  ["nao_funciona", "Pendente", "Precisa de atenção"],
+  ["na", "N/A", "Não se aplica"],
+];
+const CHAVES_V3 = new Set(ESTADOS_V3.map(([k]) => k));
 /** Etapa 8 (redesenho, 28/11/2026): estados que, por definição da metodologia, pedem alguma nota
  * de contexto (observação/evidência/recomendação) — usado só para abrir os Detalhes
  * automaticamente, nunca para esconder algo ou bloquear o salvamento. */
@@ -76,10 +86,11 @@ export function EditorDiagnostico(props: {
   const eu = useAuth().session?.user.id ?? null;
   const antes = props.anterior?.itens as Record<string, M.ItemResp> | undefined;
   const [soAtencao, setSoAtencao] = useState(false);
-  // Transição segura (D27): análise em andamento ainda na metodologia v1 passa para a v2 ao ser aberta
-  // por quem pode editar, preservando todos os dados (rel/jan e métricas de 30/90 dias ficam guardados).
+  // Transição segura (D27, estendida em 01/12/2026 — refinamento final do questionário): análise
+  // em andamento passa para a metodologia mais recente (v3) ao ser aberta por quem pode editar,
+  // preservando todos os dados (rel/jan, métricas antigas e respostas de ciclos anteriores).
   const migrar =
-    editavel && diag.status === "em_analise" && diag.meta?.["metodologia"] !== M.METODOLOGIA_V2;
+    editavel && diag.status === "em_analise" && diag.meta?.["metodologia"] !== M.METODOLOGIA_V3;
   const [conteudo, setConteudo] = useState<ConteudoDiag>(() => {
     const c = {
       itens: diag.itens ?? {},
@@ -87,9 +98,11 @@ export function EditorDiagnostico(props: {
       resultados: diag.resultados ?? {},
       meta: diag.meta ?? {},
     };
-    return migrar ? M.migrarParaV2(c) : c;
+    return migrar ? M.migrarParaV3(c) : c;
   });
-  const v2 = conteudo.meta["metodologia"] === M.METODOLOGIA_V2;
+  const v3 = conteudo.meta["metodologia"] === M.METODOLOGIA_V3;
+  const v2 = v3 || conteudo.meta["metodologia"] === M.METODOLOGIA_V2;
+  const versaoAutomacao: "v1" | "v2" | "v3" = v3 ? "v3" : v2 ? "v2" : "v1";
   const [aba, setAba] = useState(CATS[0]!.id);
   const [estado, setEstado] = useState<Salvamento>(migrar ? "pendente" : "salvo");
   const versao = useRef(diag.versao);
@@ -198,7 +211,7 @@ export function EditorDiagnostico(props: {
   const setCheck = (k: string, chk: string, v: "s" | "n" | "") =>
     mudar((c) => {
       const o = { ...(c.itens[k] ?? {}), sub: { ...(c.itens[k]?.sub ?? {}), [chk]: v } };
-      const st = M.estadoAutomacao(o, v2);
+      const st = M.estadoAutomacao(o, versaoAutomacao);
       if (st) o.s = st;
       const meta = { ...c.meta, revisao: RV.aoAlterar(RV.lerRevisao(c.meta), k, o.s, antes, eu) };
       return { ...c, meta, itens: { ...c.itens, [k]: o } };
@@ -323,7 +336,9 @@ export function EditorDiagnostico(props: {
           }
         >
           {aba === "ent" &&
-            (v2 ? (
+            (v3 ? (
+              <MetricasV3 conteudo={conteudo} editavel={editavel} mudar={mudar} />
+            ) : v2 ? (
               <MetricasV2 conteudo={conteudo} cfg={cfg} editavel={editavel} mudar={mudar} />
             ) : (
               <Metricas conteudo={conteudo} cfg={cfg} editavel={editavel} mudar={mudar} />
@@ -369,6 +384,7 @@ export function EditorDiagnostico(props: {
           {(MAINS_BY_CAT[aba] ?? []).some((it) => it.matrix && filtroAtencao(it)) && (
             <MatrizAutomacoes
               v2={v2}
+              v3={v3}
               itens={(MAINS_BY_CAT[aba] ?? []).filter((it) => it.matrix && filtroAtencao(it))}
               valores={conteudo.itens}
               antes={antes}
@@ -400,6 +416,7 @@ export function EditorDiagnostico(props: {
                 editavel={editavel && estado !== "conflito"}
                 setItem={setItem}
                 setCheck={setCheck}
+                simplificado={v3}
               />
             ))}
           </div>
@@ -583,16 +600,28 @@ function Estados({
   editavel,
   semNA,
   rotulo,
+  simplificado,
 }: {
   valor: M.Estado | undefined;
   onChange: (s: M.Estado) => void;
   editavel: boolean;
   semNA?: boolean;
   rotulo?: string | undefined;
+  /** v3: só OK/Pendente(/N-A) — ver ESTADOS_V3. */
+  simplificado?: boolean | undefined;
 }) {
+  const lista = simplificado ? ESTADOS_V3 : ESTADOS;
+  // Valor herdado de um ciclo anterior (Melhorar/Ausente) que não existe mais como botão em v3:
+  // mostrado como texto, nunca convertido silenciosamente para OK ou Pendente.
+  const herdado = simplificado && valor && valor !== "nao_analisado" && !CHAVES_V3.has(valor);
   return (
-    <div role="group" aria-label={rotulo} className="flex flex-wrap gap-1">
-      {ESTADOS.filter(([k]) => !semNA || k !== "na").map(([k, rot, dica]) => (
+    <div role="group" aria-label={rotulo} className="flex flex-wrap items-center gap-1">
+      {herdado && (
+        <span className="rounded border border-dashed px-2 py-0.5 text-xs text-muted-foreground">
+          Herdado: {ROTULO_ESTADO[valor]}
+        </span>
+      )}
+      {lista.filter(([k]) => !semNA || k !== "na").map(([k, rot, dica]) => (
         <button
           key={k}
           type="button"
@@ -655,6 +684,7 @@ function LinhaItem({
   editavel,
   setItem,
   setCheck,
+  simplificado,
 }: {
   it: Item;
   itens: Record<string, M.ItemResp>;
@@ -664,6 +694,8 @@ function LinhaItem({
   editavel: boolean;
   setItem: (k: string, p: Partial<M.ItemResp>) => void;
   setCheck: (k: string, c: string, v: "s" | "n" | "") => void;
+  /** v3: Estados mostra só OK/Pendente/N-A — ver ESTADOS_V3. */
+  simplificado?: boolean | undefined;
 }) {
   const o = itens[it.key] ?? {};
   const st = o.s ?? "nao_analisado";
@@ -730,6 +762,7 @@ function LinhaItem({
           onChange={(s) => setItem(it.key, { s })}
           editavel={editavel}
           rotulo={it.q}
+          simplificado={simplificado}
         />
       </div>
       {antes?.[it.key]?.s && (
@@ -897,27 +930,10 @@ function Resultados({
           />
         </label>
       ))}
-      <label className="text-sm sm:col-span-2">
-        <span className="text-muted-foreground">Recursos contratados sem uso</span>
-        <Input
-          disabled={!editavel}
-          defaultValue={(conteudo.resultados["unused"] as string) ?? ""}
-          onBlur={(e) =>
-            mudar((c) => ({ ...c, resultados: { ...c.resultados, unused: e.target.value } }))
-          }
-          className="mt-1"
-        />
-      </label>
-      <label className="text-sm">
-        <span className="text-muted-foreground">Automações ativas na conta</span>
-        <Input
-          type="number"
-          disabled={!editavel}
-          defaultValue={(conteudo.meta["autosActive"] as string) ?? ""}
-          onBlur={(e) => mudar((c) => ({ ...c, meta: { ...c.meta, autosActive: e.target.value } }))}
-          className="mt-1"
-        />
-      </label>
+      {/* P1 (refinamento final do questionário, 01/12/2026): "Recursos contratados sem uso" e
+          "Automações ativas na conta" saíram do questionário (pedido explícito do Vinícius).
+          Nenhum dado é apagado — quem já tinha preenchido isso em ciclos anteriores continua com
+          o valor salvo em resultados.unused / meta.autosActive; só não há mais campo para editar. */}
     </div>
   );
 }
@@ -1007,16 +1023,21 @@ function DetalhesItem({
   editavel,
   setItem,
   setCheck,
+  v3,
 }: {
   it: Item;
   o: M.ItemResp;
   editavel: boolean;
   setItem: (k: string, p: Partial<M.ItemResp>) => void;
   setCheck: (k: string, c: string, v: "s" | "n" | "") => void;
+  /** P1 (refinamento final do questionário, 01/12/2026): v3 não mostra o checklist técnico extra
+   * de automação (nem "Precisa melhorar") — só Implementada/Ativa, que já aparecem na linha
+   * principal da matriz. "Não apresentar questionários técnicos extensos por automação". */
+  v3?: boolean;
 }) {
   return (
     <div className="mt-3 space-y-3 pl-6">
-      {it.matrix && (
+      {it.matrix && !v3 && (
         <div className="grid gap-2 text-xs sm:grid-cols-2">
           {(A.AUTO_CHECKS as [string, string][])
             .filter(([k]) => !["impl", "ativa", "rel", "jan"].includes(k))
@@ -1103,6 +1124,7 @@ function MatrizAutomacoes({
   setItem,
   setCheck,
   v2,
+  v3,
 }: {
   itens: Item[];
   valores: Record<string, M.ItemResp>;
@@ -1111,6 +1133,10 @@ function MatrizAutomacoes({
   setItem: (k: string, p: Partial<M.ItemResp>) => void;
   setCheck: (k: string, c: string, v: "s" | "n" | "") => void;
   v2: boolean;
+  /** P1 (refinamento final do questionário, 01/12/2026): só Implementada/Ativa, sem Funcional nem
+   * coluna de Resultado visível. O estado continua calculado e salvo (necessário para o índice),
+   * só não aparece mais nesta tabela — ver "Ajuste manual do resultado" em Detalhes. */
+  v3: boolean;
 }) {
   // Etapa 8 (redesenho, 30/11/2026): cada linha agora segue a mesma regra de abertura automática
   // dos itens simples (ver PRECISA_DETALHE) — abre sozinha quando o resultado precisa de contexto
@@ -1119,16 +1145,15 @@ function MatrizAutomacoes({
   // escolha manual, igual ao padrão já usado em LinhaItem.
   const [abertoManual, setAbertoManual] = useState<Record<string, boolean>>({});
   // v2: Implementada · Ativa · Funcional · Resultado — "Relatório" e "Precisa melhorar" saem da
-  // linha principal (P1, 30/11/2026, a pedido do Vinícius: "só preciso saber se está criada e
-  // ativa/funcional"); ficam disponíveis em Detalhes para quem quiser esse refinamento, sem exigir
-  // preenchimento por padrão. Deixar "melh" em branco já significava "funcional" antes desta
-  // mudança (nenhuma alteração de cálculo, só de onde o campo é editado).
-  const cols = (A.MATRIX_COLS as [string, string][]).filter(
-    ([k]) => !v2 || !["rel", "melh"].includes(k),
+  // linha principal (P1, 30/11/2026); v3: só Implementada · Ativa (P1, 01/12/2026, a pedido do
+  // Vinícius — "não classificar como ativa uma automação não implementada" continua garantido
+  // pelo próprio motor: estadoAutomacaoV3 só aceita Ativa=Sim quando Implementada=Sim).
+  const cols = (A.MATRIX_COLS as [string, string][]).filter(([k]) =>
+    v3 ? ["impl", "ativa"].includes(k) : !v2 || !["rel", "melh"].includes(k),
   );
   return (
     <div className="dcs-tabela mb-4 rounded-lg border">
-      <table className={cx("w-full text-sm", v2 ? "min-w-[680px]" : "min-w-[820px]")}>
+      <table className={cx("w-full text-sm", v3 ? "min-w-[480px]" : v2 ? "min-w-[680px]" : "min-w-[820px]")}>
         <thead className="bg-surface-2 text-left text-xs text-muted-foreground">
           <tr>
             <th className="px-3 py-2 font-semibold">Automação</th>
@@ -1149,7 +1174,7 @@ function MatrizAutomacoes({
                 Janela
               </th>
             )}
-            <th className="px-2 py-2 font-semibold">Resultado</th>
+            {!v3 && <th className="px-2 py-2 font-semibold">Resultado</th>}
             <th className="px-2 py-2">
               <span className="sr-only">Detalhes</span>
             </th>
@@ -1226,16 +1251,18 @@ function MatrizAutomacoes({
                       )}
                     </td>
                   )}
-                  <td className="px-2 py-2">
-                    <span
-                      className={cx(
-                        "inline-flex rounded px-2 py-0.5 text-xs font-medium",
-                        st === "nao_analisado" ? "bg-muted text-muted-foreground" : COR[st],
-                      )}
-                    >
-                      {ROTULO_ESTADO[st] ?? st}
-                    </span>
-                  </td>
+                  {!v3 && (
+                    <td className="px-2 py-2">
+                      <span
+                        className={cx(
+                          "inline-flex rounded px-2 py-0.5 text-xs font-medium",
+                          st === "nao_analisado" ? "bg-muted text-muted-foreground" : COR[st],
+                        )}
+                      >
+                        {ROTULO_ESTADO[st] ?? st}
+                      </span>
+                    </td>
+                  )}
                   <td className="px-2 py-2 text-right">
                     <button
                       type="button"
@@ -1251,16 +1278,17 @@ function MatrizAutomacoes({
                 </tr>
                 {abertoRow && (
                   <tr className="bg-surface-2/60">
-                    <td colSpan={cols.length + (v2 ? 3 : 4)} className="px-3 pb-3">
+                    <td colSpan={cols.length + (v3 ? 2 : v2 ? 3 : 4)} className="px-3 pb-3">
                       <div className="mb-2 mt-2 flex flex-wrap items-center justify-between gap-2 text-xs">
                         <span className="text-muted-foreground">
-                          Ajuste manual do resultado (opcional):
+                          {v3 ? "Resultado" : "Ajuste manual do resultado (opcional)"}:
                         </span>
                         <Estados
                           valor={st as M.Estado}
                           onChange={(s) => setItem(it.key, { s })}
                           editavel={editavel && !dep}
                           rotulo={`Ajuste manual: ${it.l}`}
+                          simplificado={v3}
                         />
                       </div>
                       <DetalhesItem
@@ -1269,6 +1297,7 @@ function MatrizAutomacoes({
                         editavel={editavel && !dep}
                         setItem={setItem}
                         setCheck={setCheck}
+                        v3={v3}
                       />
                     </td>
                   </tr>
@@ -1284,6 +1313,102 @@ function MatrizAutomacoes({
 const FragmentoLinha = ({ children }: { children: React.ReactNode }) => <>{children}</>;
 
 /** Entregabilidade v2: um único período (últimos 60 dias) + fotografia atual da conta (D27). */
+/**
+ * Entregabilidade v3 (01/12/2026, refinamento final do questionário): só 3 indicadores de
+ * período — entregabilidade, abertura e clique — cada um por faixa percentual (seletor único,
+ * sem digitação). As demais métricas de 60 dias (volume enviado, bounces, descadastro, spam,
+ * disparos, frequência) saem do formulário padrão; quem já tinha preenchido isso continua com o
+ * dado salvo em metrics.m60, só não há mais campo para editar. A faixa escolhida é guardada como
+ * o valor representativo do meio da faixa (M.valorFaixaPct) no MESMO campo numérico que o motor
+ * já usa (patchEntregabilidade/calcScore) — nenhuma mudança na lógica de referência ou pontuação,
+ * só na granularidade do que o analista informa.
+ */
+function MetricasV3({
+  conteudo,
+  editavel,
+  mudar,
+}: {
+  conteudo: ConteudoDiag;
+  editavel: boolean;
+  mudar: (f: (c: ConteudoDiag) => ConteudoDiag) => void;
+}) {
+  const m = (conteudo.metricas["m60"] as Record<string, unknown> | undefined) ?? {};
+  const setM60 = (patch: Record<string, unknown>) =>
+    mudar((c) => ({
+      ...c,
+      metricas: {
+        ...c.metricas,
+        m60: { ...((c.metricas["m60"] as Record<string, unknown>) ?? {}), ...patch },
+      },
+    }));
+  const faixa = (k: "deliv" | "open" | "click", rotulo: string) => {
+    const codigo = M.codigoFaixaPct(m[k] as string | number | null | undefined);
+    return (
+      <label key={k} className="grid min-w-0 gap-1 text-xs">
+        <span className="text-muted-foreground">{rotulo}</span>
+        <select
+          disabled={!editavel}
+          value={codigo}
+          onChange={(e) => setM60({ [k]: M.valorFaixaPct(e.target.value) ?? "" })}
+          className="h-9 rounded-md border bg-card px-2 text-sm"
+        >
+          {M.FAIXAS_PCT.map((f) => (
+            <option key={f.codigo} value={f.codigo}>
+              {f.rotulo}
+            </option>
+          ))}
+        </select>
+      </label>
+    );
+  };
+  const atual = M.METRICAS_V2.filter((x) => x.grupo === "atual");
+  const campoAtual = (x: (typeof M.METRICAS_V2)[number]) => {
+    const v = (m[x.k] ?? "") as string | number;
+    return (
+      <label key={x.k} className="grid min-w-0 gap-1 text-xs">
+        <span className="truncate text-muted-foreground">{x.rotulo}</span>
+        <Input
+          type={x.tipo === "d" ? "date" : "number"}
+          step={x.tipo === "dec" ? "0.1" : "any"}
+          min={0}
+          className="h-8 text-sm"
+          disabled={!editavel}
+          value={v}
+          onChange={(e) => setM60({ [x.k]: e.target.value })}
+        />
+      </label>
+    );
+  };
+  const temAntigas = !!(
+    conteudo.metricas["m30"] ||
+    conteudo.metricas["m90"] ||
+    m["sent"] ||
+    m["disparos"]
+  );
+  return (
+    <div className="mb-4 space-y-3 rounded-lg border p-3">
+      <div>
+        <p className="mb-2 text-xs font-semibold">Entregabilidade e engajamento</p>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          {faixa("deliv", "Taxa de entregabilidade")}
+          {faixa("open", "Taxa de abertura")}
+          {faixa("click", "Taxa de cliques")}
+        </div>
+      </div>
+      <div className="border-t pt-3">
+        <p className="mb-2 text-xs font-semibold">Situação atual da conta</p>
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">{atual.map(campoAtual)}</div>
+      </div>
+      {temAntigas && (
+        <p className="text-[11px] text-muted-foreground">
+          Métricas detalhadas de ciclos anteriores (volume enviado, bounces, descadastro, spam,
+          disparos, frequência) ficam preservadas no histórico e não são convertidas.
+        </p>
+      )}
+    </div>
+  );
+}
+
 function MetricasV2({
   conteudo,
   cfg,
