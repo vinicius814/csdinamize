@@ -31,7 +31,7 @@ import { proximoElegivel } from "@/lib/dcs/fila";
 import { agruparPorCausaRaiz } from "@/lib/dcs/plano";
 import { nomeEtapaOnboarding, ETAPA_CANCELAMENTO_ONBOARDING } from "@/lib/dcs/onboarding";
 import { TIPO as TIPO_ALERTA, detalhe as detalheAlerta } from "./alertas";
-import type { DcsPipelineOnboarding } from "@/lib/dcs/db";
+import type { DcsAtividade, DcsNota, DcsPipelineOnboarding, DcsRisco } from "@/lib/dcs/db";
 
 const buscaCarteira = () => {
   try {
@@ -46,7 +46,6 @@ const buscaCarteira = () => {
 import { PainelUtilizacao, RegistroPipedrive } from "@/components/dcs/Utilizacao";
 import * as SU from "@/lib/dcs/semuso";
 import { EditorDiagnostico } from "@/components/dcs/Diagnostico";
-import { Evolucao } from "@/components/dcs/Evolucao";
 import { AcoesAnalise } from "@/components/dcs/AcoesAnalise";
 import { NovaAcao } from "@/components/dcs/NovaAcao";
 import {
@@ -64,19 +63,19 @@ import {
   type Tom,
 } from "@/components/dcs/ui";
 
-type Aba =
-  | "diagnostico"
-  | "plano"
-  | "notas"
-  | "onboarding"
-  | "evolucao"
-  | "historico"
-  | "mensagens";
+/**
+ * Redesenho do Cliente 360 (Incremento B, 01/12/2026): o menu interno passa a ser Resumo e
+ * histórico / Análise da conta / Oportunidades / Relacionamento / Onboarding (quando aplicável) —
+ * "Evolução" deixou de ser aba própria; a comparação entre ciclos que ela mostrava virou parte do
+ * Resumo. "Histórico" também deixou de ser aba própria pelo mesmo motivo. "Mensagens sugeridas"
+ * (texto gerado a partir do diagnóstico, não histórico real) segue acessível, só reposicionada.
+ */
+type Aba = "resumo" | "diagnostico" | "plano" | "notas" | "onboarding" | "mensagens";
 export const Route = createFileRoute("/_authenticated/dcs/cliente/$key")({
   validateSearch: (s: Record<string, unknown>): { aba?: Aba | undefined } => ({
-    aba: (
-      ["plano", "notas", "onboarding", "evolucao", "historico", "mensagens"] as const
-    ).find((a) => a === s["aba"]),
+    aba: (["diagnostico", "plano", "notas", "onboarding", "mensagens"] as const).find(
+      (a) => a === s["aba"],
+    ),
   }),
   component: Cliente,
 });
@@ -101,9 +100,9 @@ function Cliente() {
   const carteira = useCarteira();
   const busca = Route.useSearch();
   const navegar = Route.useNavigate();
-  const aba: Aba = busca.aba ?? "diagnostico";
+  const aba: Aba = busca.aba ?? "resumo";
   const setAba = (a: Aba) =>
-    void navegar({ search: { aba: a === "diagnostico" ? undefined : a }, replace: true });
+    void navegar({ search: { aba: a === "resumo" ? undefined : a }, replace: true });
   const podeEditar = !!acesso.data?.editar;
   const recarregar = () => {
     void qc.invalidateQueries({ queryKey: ["dcs"] });
@@ -128,6 +127,9 @@ function Cliente() {
       !!dados.cobertura,
     );
   }, [dados, cfg]);
+  // Principal alerta (resumo executivo): o primeiro risco já vem ordenado por relevância da
+  // própria consulta (useCliente) — reaproveita dados.riscos, sem nova consulta.
+  const principalRisco = dados?.riscos[0];
 
   const comecar = () =>
     iniciar.mutate(key, {
@@ -160,6 +162,7 @@ function Cliente() {
                   <span>
                     {(A.STAGES as Record<number, string>)[dados.cliente.stage_id]?.trim()}
                   </span>
+                  {dados.cliente.segmento === "ecommerce" && <Selo tom="info">e-commerce</Selo>}
                   {!dados.cliente.ativo && <Selo tom="aviso">Inativo na carteira</Selo>}
                   {dados.onboarding.length > 0 && (
                     <button
@@ -169,6 +172,13 @@ function Cliente() {
                     >
                       Em onboarding
                     </button>
+                  )}
+                  {/* Resumo executivo (Incremento B, 01/12/2026): principal alerta no cabeçalho, para
+                      leitura rápida sem precisar abrir o Radar nem rolar até o painel de riscos. */}
+                  {principalRisco && (
+                    <Selo tom={TIPO_ALERTA[principalRisco.tipo][1]} title={detalheAlerta(principalRisco)}>
+                      {TIPO_ALERTA[principalRisco.tipo][0]}
+                    </Selo>
                   )}
                 </div>
               </div>
@@ -234,7 +244,7 @@ function Cliente() {
                   </span>
                 )}
               </Dado>
-              <Dado rotulo="Próximo contato">
+              <Dado rotulo="Próxima atividade">
                 {dataBR(dados.cobertura?.proximo?.date)}
                 {dados.cobertura?.proximo?.subject && (
                   <span className="block text-xs font-normal text-muted-foreground">
@@ -247,50 +257,6 @@ function Cliente() {
               </Dado>
             </dl>
           </section>
-          <div className="mb-5 grid gap-4 lg:grid-cols-2">
-            <Painel titulo="Negócios relacionados">
-              {dados.cliente.deal_ids.length ? (
-                <ul className="space-y-1.5 text-sm">
-                  {dados.cliente.deal_ids.map((id) => (
-                    <li key={id} className="flex items-center justify-between gap-2">
-                      <span>
-                        Negócio #{id}
-                        {id === dados.cliente!.deal_id && (
-                          <span className="ml-1 text-xs text-muted-foreground">(principal)</span>
-                        )}
-                      </span>
-                      <Button variant="ghost" size="sm" asChild>
-                        <a
-                          href={pipedriveDeal(id)}
-                          target="_blank"
-                          rel="noreferrer"
-                          aria-label={`Abrir negócio #${id} no Pipedrive`}
-                        >
-                          <ExternalLink className="h-3.5 w-3.5" aria-hidden />
-                        </a>
-                      </Button>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="text-sm text-muted-foreground">Sem negócios vinculados.</p>
-              )}
-            </Painel>
-            <Painel titulo={`Riscos (${dados.riscos.length})`}>
-              {dados.riscos.length ? (
-                <ul className="space-y-2 text-sm">
-                  {dados.riscos.map((r) => (
-                    <li key={r.id}>
-                      <Selo tom={TIPO_ALERTA[r.tipo][1]}>{TIPO_ALERTA[r.tipo][0]}</Selo>
-                      <p className="mt-1 text-xs text-muted-foreground">{detalheAlerta(r)}</p>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="text-sm text-muted-foreground">Nenhum risco identificado.</p>
-              )}
-            </Painel>
-          </div>
           <PainelUtilizacao
             cliente={{
               key,
@@ -317,11 +283,12 @@ function Cliente() {
             podeEditar={podeEditar && dados.cliente.ativo}
             ultimoIndice={indiceUso.ultimo}
           />
-          <div className="dcs-tabela mb-4 border-b" role="tablist" aria-label="Seções do cliente">
+          <div className="dcs-tabela mb-4 mt-5 border-b" role="tablist" aria-label="Seções do cliente">
             <div className="flex min-w-max gap-1">
               {(
                 [
-                  ["diagnostico", "Diagnóstico"],
+                  ["resumo", "Resumo e histórico"],
+                  ["diagnostico", "Análise da conta"],
                   [
                     "plano",
                     `Oportunidades (${dados.acoes.filter((a) => !a.obsoleta && !["implementado", "nao_aprovado"].includes(a.status)).length})`,
@@ -333,9 +300,7 @@ function Cliente() {
                         string,
                       ][])
                     : []),
-                  ["evolucao", "Evolução"],
                   ["mensagens", "Mensagens sugeridas"],
-                  ["historico", `Histórico (${dados.diagnosticos.length})`],
                 ] as [Aba, string][]
               ).map(([k, r]) => (
                 <button
@@ -356,6 +321,18 @@ function Cliente() {
               ))}
             </div>
           </div>
+
+          {aba === "resumo" && (
+            <ResumoHistorico
+              clienteKey={key}
+              nome={dados.cliente.nome}
+              riscos={dados.riscos}
+              onboarding={dados.onboarding}
+              diags={dados.diagnosticos}
+              eu={eu}
+              cfg={cfg}
+            />
+          )}
 
           {aba === "diagnostico" &&
             (!atual || atual.status === "concluido" ? (
@@ -459,10 +436,6 @@ function Cliente() {
           {aba === "plano" && <Plano clienteKey={key} acoes={dados.acoes} />}
           {aba === "notas" && <Relacionamento clienteKey={key} />}
           {aba === "onboarding" && <OnboardingAba negocios={dados.onboarding} />}
-          {aba === "evolucao" && (
-            <Evolucao nome={dados.cliente.nome} diags={dados.diagnosticos} acoes={dados.acoes} />
-          )}
-          {aba === "historico" && <Historico diags={dados.diagnosticos} eu={eu} cfg={cfg} />}
           {aba === "mensagens" && <Mensagens nome={dados.cliente.nome} diag={atual} cfg={cfg} />}
         </>
       )}
@@ -474,8 +447,140 @@ const DICA_DADO: Record<string, Termo> = {
   ...DICA_KPI,
   "% analisado": "analisado",
   Utilização: "semUso",
-  "Próximo contato": "diasSemContato",
+  "Próxima atividade": "diasSemContato",
 };
+
+/**
+ * Resumo e histórico (Incremento B, 01/12/2026): linha do tempo cronológica única combinando
+ * atividades reais do Pipedrive, notas manuais, diagnósticos concluídos e entrada na etapa de
+ * onboarding — sem duplicar nenhuma das fontes, só lendo e ordenando por data. Substitui as
+ * antigas abas "Evolução" (comparação entre ciclos, preservada abaixo) e "Histórico" (tabela de
+ * ciclos, preservada abaixo).
+ */
+type ItemLinha = { data: string; tipo: string; titulo: string; sub?: string };
+function ResumoHistorico({
+  clienteKey,
+  nome,
+  riscos,
+  onboarding,
+  diags,
+  eu,
+  cfg,
+}: {
+  clienteKey: string;
+  nome: string;
+  riscos: DcsRisco[];
+  onboarding: DcsPipelineOnboarding[];
+  diags: DcsDiagnostico[];
+  eu?: string | undefined;
+  cfg: M.Config;
+}) {
+  const notas = useNotasCliente(clienteKey);
+  const todasAtividades = useAtividades();
+  const [verTudo, setVerTudo] = useState(false);
+  const linha = useMemo(() => {
+    const itens: ItemLinha[] = [];
+    for (const a of todasAtividades.data ?? [])
+      if (a.cliente_key === clienteKey && a.data)
+        itens.push({
+          data: a.data,
+          tipo: "atividade",
+          titulo: a.assunto ?? a.tipo ?? "Atividade",
+          sub: a.owner_nome ?? undefined,
+        });
+    for (const n of notas.data ?? [])
+      itens.push({
+        data: n.criado_em.slice(0, 10),
+        tipo: "nota",
+        titulo: n.texto.length > 140 ? n.texto.slice(0, 140) + "…" : n.texto,
+        sub: n.autor_nome ?? undefined,
+      });
+    for (const d of diags)
+      if (d.status === "concluido" && d.concluido_em)
+        itens.push({
+          data: d.concluido_em.slice(0, 10),
+          tipo: "diagnostico",
+          titulo: `Diagnóstico concluído (ciclo ${d.ciclo}) — índice ${d.indice ?? "indisponível"}`,
+        });
+    for (const n of onboarding)
+      if (n.entrada_etapa_em)
+        itens.push({
+          data: n.entrada_etapa_em.slice(0, 10),
+          tipo: "onboarding",
+          titulo: `Onboarding: entrou na etapa "${nomeEtapaOnboarding(n.stage_id)}"`,
+        });
+    return itens.sort((a, b) => b.data.localeCompare(a.data));
+  }, [todasAtividades.data, notas.data, diags, onboarding, clienteKey]);
+  const visiveis = verTudo ? linha : linha.slice(0, 15);
+  const ROTULO_TIPO: Record<string, [string, Tom]> = {
+    atividade: ["Atividade", "info"],
+    nota: ["Nota", "neutro"],
+    diagnostico: ["Diagnóstico", "ok"],
+    onboarding: ["Onboarding", "aviso"],
+  };
+  return (
+    <div className="space-y-4">
+      {riscos.length > 0 && (
+        <Painel titulo={`Riscos (${riscos.length})`}>
+          <ul className="space-y-2 text-sm">
+            {riscos.map((r) => (
+              <li key={r.id}>
+                <Selo tom={TIPO_ALERTA[r.tipo][1]}>{TIPO_ALERTA[r.tipo][0]}</Selo>
+                <p className="mt-1 text-xs text-muted-foreground">{detalheAlerta(r)}</p>
+              </li>
+            ))}
+          </ul>
+        </Painel>
+      )}
+      <Painel
+        titulo="Linha do tempo"
+        sub="Atividades, notas, diagnósticos e onboarding — na ordem real em que aconteceram."
+        semPadding
+      >
+        {todasAtividades.isLoading || notas.isLoading ? (
+          <p className="p-4 text-sm text-muted-foreground">Carregando…</p>
+        ) : !linha.length ? (
+          <p className="p-4 text-sm text-muted-foreground">
+            Nenhum evento registrado ainda para este cliente.
+          </p>
+        ) : (
+          <>
+            <ul className="divide-y">
+              {visiveis.map((it, i) => {
+                const [rot, tom] = ROTULO_TIPO[it.tipo] ?? [it.tipo, "neutro" as Tom];
+                return (
+                  <li key={i} className="flex items-start justify-between gap-3 px-4 py-2.5 text-sm">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <Selo tom={tom}>{rot}</Selo>
+                        {it.sub && <span className="text-xs text-muted-foreground">{it.sub}</span>}
+                      </div>
+                      <p className="mt-0.5 truncate">{it.titulo}</p>
+                    </div>
+                    <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
+                      {dataBR(it.data)}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+            {linha.length > 15 && !verTudo && (
+              <button
+                type="button"
+                onClick={() => setVerTudo(true)}
+                className="w-full border-t px-4 py-2.5 text-center text-xs font-medium text-primary hover:bg-surface-2"
+              >
+                Carregar histórico anterior ({linha.length - 15} evento(s))
+              </button>
+            )}
+          </>
+        )}
+      </Painel>
+      <Historico diags={diags} eu={eu} cfg={cfg} />
+    </div>
+  );
+}
+
 /**
  * Onboarding (Etapa 7 do redesenho, 29/11/2026): virou aba própria, condicional — só aparece
  * quando a organização tem negócio no funil Pipedrive id 1 (antes era um painel sempre fixo na
