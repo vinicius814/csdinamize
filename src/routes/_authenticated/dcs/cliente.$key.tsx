@@ -283,7 +283,12 @@ function Cliente() {
             podeEditar={podeEditar && dados.cliente.ativo}
             ultimoIndice={indiceUso.ultimo}
           />
-          <div className="dcs-tabela mb-4 mt-5 border-b" role="tablist" aria-label="Seções do cliente">
+          <div
+            className="dcs-tabela mb-4 mt-5 border-b"
+            role="tablist"
+            aria-label="Seções do cliente"
+            data-tour="abas-cliente360"
+          >
             <div className="flex min-w-max gap-1">
               {(
                 [

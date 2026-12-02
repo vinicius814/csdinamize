@@ -5,7 +5,7 @@
  */
 import type { Permissao } from "./dados";
 
-export const VERSAO_TOUR = 2;
+export const VERSAO_TOUR = 3;
 export type Etapa = {
   id: string;
   rota?: string;
@@ -40,9 +40,18 @@ export const TOURS: Tour[] = [
         rota: "/dcs",
         alvo: "[data-tour='kpis']",
         modulo: "visao-geral",
-        titulo: "Visão geral",
+        titulo: "Saúde da carteira",
         texto:
-          "Indicadores da carteira, progresso dos diagnósticos, riscos e oportunidades. Os filtros no topo valem para toda a página e ficam na URL.",
+          "Indicadores consolidados da carteira — índice de aproveitamento, progresso dos diagnósticos, onboarding e cancelamentos inclusive. Clique em um indicador para filtrar a Carteira por ele.",
+      },
+      {
+        id: "equipe",
+        rota: "/dcs",
+        alvo: "[data-tour='gestao-equipe']",
+        modulo: "equipe",
+        titulo: "Gestão da equipe",
+        texto:
+          "Visível para administradores: carga e desempenho agregado de cada colaborador. “Ver gestão da equipe” abre o detalhe completo.",
       },
       {
         id: "carteira",
@@ -54,6 +63,15 @@ export const TOURS: Tour[] = [
           "Busque por nome ou código e filtre por responsável, analista, status, cobertura e utilização. Os filtros são mantidos ao voltar de um cliente.",
       },
       {
+        id: "modos",
+        rota: "/dcs/carteira",
+        alvo: "[data-tour='modos-carteira']",
+        modulo: "carteira",
+        titulo: "Lista, Kanban, Radar e Oportunidades",
+        texto:
+          "A mesma carteira em quatro visões — Lista, Kanban por etapa do funil, Radar de inteligência e Oportunidades de melhoria — mais “Próximas ações”, sua fila de trabalho sem sair da tela.",
+      },
+      {
         id: "inicio",
         rota: "/dcs/carteira",
         alvo: "[data-tour='acoes-linha']",
@@ -63,34 +81,13 @@ export const TOURS: Tour[] = [
           "Cada linha tem a ação principal conforme a situação: iniciar análise, continuar, ver diagnóstico ou revisar utilização. O menu ao lado traz as demais opções.",
       },
       {
-        id: "preenchimento",
+        id: "preview",
+        rota: "/dcs/carteira",
+        alvo: "[data-tour='preview-cliente']",
         modulo: "carteira",
-        titulo: "Preenchimento do diagnóstico",
+        titulo: "Visualização rápida",
         texto:
-          "Na ficha do cliente, percorra as categorias (Alt+→ / Alt+←), marque o estado de cada item, use a matriz de automações e registre evidências e observações. O salvamento é automático; Ctrl+S salva na hora.",
-      },
-      {
-        id: "incremental",
-        modulo: "carteira",
-        titulo: "Diagnóstico incremental",
-        texto:
-          "Na nova rodada as respostas anteriores vêm preenchidas. Use “Confirmar igual”, “Revalidar” ou “Não se aplica mais” e o filtro “só o que precisa de atenção” para revisar apenas o que mudou.",
-      },
-      {
-        id: "conclusao",
-        modulo: "carteira",
-        titulo: "Conclusão",
-        texto:
-          "Ao concluir, o sistema calcula o índice de aproveitamento, gera as recomendações do plano de ação e prepara o registro automático no Pipedrive (atividade “Análise” no negócio, quando autorizado).",
-      },
-      {
-        id: "planos",
-        rota: "/dcs/planos",
-        alvo: "#conteudo h1",
-        modulo: "planos",
-        titulo: "Oportunidades de melhoria",
-        texto:
-          "Acompanhe prioridades, responsáveis, prazos e implementação em tabela ou quadro. Ações atrasadas e críticas aparecem no radar de inteligência.",
+          "O ícone de olho abre o painel lateral do Cliente 360 — leitura essencial e ações básicas sem sair da Carteira.",
       },
       {
         id: "semuso",
@@ -103,13 +100,77 @@ export const TOURS: Tour[] = [
           "Contas paradas ficam nesta fila, com motivo, última utilização e próxima revisão. A revisão rápida registra se a conta continua sem uso ou retomou.",
       },
       {
-        id: "cobertura",
-        rota: "/dcs/cobertura",
+        id: "cliente360",
+        modulo: "carteira",
+        titulo: "Ficha do cliente (Cliente 360)",
+        texto:
+          "Resumo e histórico, Análise da conta, Oportunidades, Relacionamento (atividades reais do Pipedrive, notas e nova atividade), Onboarding (quando há negócio de implantação) e Mensagens sugeridas — tudo em abas, sem telas soltas.",
+      },
+      {
+        id: "preenchimento",
+        modulo: "carteira",
+        titulo: "Preenchimento do diagnóstico",
+        texto:
+          "Na aba Análise da conta, percorra as categorias (Alt+→ / Alt+←), marque o estado de cada item e use a matriz de automações. Observação e evidência abrem sozinhas quando a resposta precisa de contexto; “Marcar sem problema conhecido” resolve vários itens de uma vez. O salvamento é automático; Ctrl+S salva na hora.",
+      },
+      {
+        id: "incremental",
+        modulo: "carteira",
+        titulo: "Diagnóstico incremental",
+        texto:
+          "Na nova rodada as respostas anteriores vêm preenchidas. Use “Confirmar igual”, “Revalidar” ou “Não se aplica mais” (inclusive em lote nas automações) e o filtro “só o que precisa de atenção” para revisar apenas o que mudou.",
+      },
+      {
+        id: "conclusao",
+        modulo: "carteira",
+        titulo: "Conclusão",
+        texto:
+          "Ao concluir, o sistema calcula o índice de aproveitamento, gera as recomendações na aba Oportunidades e prepara o registro automático no Pipedrive (atividade “Análise” no negócio, quando autorizado) — com o nome de quem registrou.",
+      },
+      {
+        id: "onboarding",
+        rota: "/dcs/onboarding",
         alvo: "#conteudo h1",
+        modulo: "onboarding",
+        titulo: "Onboarding",
+        texto:
+          "Acompanhe os negócios do funil de implantação por etapa (Aguardando ficha, Kick-off, Configurações, Testes, Treinamentos e além) em Cards, Lista ou Kanban.",
+      },
+      {
+        id: "atividades",
+        rota: "/dcs/atividades",
+        alvo: "#conteudo h1",
+        modulo: "atividades",
+        titulo: "Atividades",
+        texto:
+          "Calendário com as atividades reais do Pipedrive em três visões — Mês, Semana e Dia. Novas atividades e notas manuais, criadas pela ficha do cliente, também aparecem aqui.",
+      },
+      {
+        id: "cancelamentos",
+        rota: "/dcs/cancelamentos",
+        alvo: "#conteudo h1",
+        modulo: "cancelamentos",
+        titulo: "Cancelamentos",
+        texto:
+          "Fila de cancelamento e retenção, com motivo e data. Registrar o relatório de cancelamento também gera, automaticamente, uma atividade no Pipedrive.",
+      },
+      {
+        id: "planos",
+        rota: "/dcs/planos",
+        alvo: "#conteudo h1",
+        modulo: "planos",
+        titulo: "Oportunidades de melhoria",
+        texto:
+          "A mesma lista do modo Oportunidades da Carteira, em tela própria: prioridades, responsáveis, prazos e implementação em tabela ou quadro. Ações atrasadas e críticas aparecem no radar de inteligência.",
+      },
+      {
+        id: "cobertura",
+        rota: "/dcs",
+        alvo: "[data-tour='cobertura-cs']",
         modulo: "cobertura",
         titulo: "Cobertura de CS",
         texto:
-          "Contatos efetivos (campo do Pipedrive), dias sem contato, próximos contatos agendados e metas por faixa.",
+          "Contatos efetivos (campo do Pipedrive), dias sem contato e metas por faixa, agora direto na Visão geral. “Ver cobertura” abre o detalhe completo com drill-down.",
       },
       {
         id: "rotina",
@@ -125,7 +186,7 @@ export const TOURS: Tour[] = [
         modulo: "carteira",
         titulo: "Evolução do cliente",
         texto:
-          "Na ficha do cliente, a aba Evolução compara os dois últimos diagnósticos: o que foi resolvido e confirmado, o que foi implementado e o que segue pendente. Use “Copiar para a reunião”.",
+          "Dentro de Resumo e histórico, a comparação entre os dois últimos diagnósticos mostra o que foi resolvido e confirmado, o que foi implementado e o que segue pendente. Use “Copiar para a reunião”.",
       },
       {
         id: "historico",
@@ -134,7 +195,7 @@ export const TOURS: Tour[] = [
         modulo: "historico",
         titulo: "Histórico",
         texto:
-          "Consulte diagnósticos anteriores e compare ciclos para acompanhar a evolução de cada cliente.",
+          "Consulte diagnósticos anteriores e compare ciclos para acompanhar a evolução de cada cliente — a mesma informação também está em Resumo e histórico, na ficha do cliente.",
       },
       {
         id: "convites",
@@ -177,7 +238,7 @@ export const TOURS: Tour[] = [
   {
     id: "carteira",
     titulo: "Carteira de clientes",
-    descricao: "Busca, filtros, colunas e ações por cliente.",
+    descricao: "Busca, filtros, modos de visualização e ações por cliente.",
     etapas: [
       {
         id: "filtros",
@@ -188,12 +249,28 @@ export const TOURS: Tour[] = [
         texto: "Combine busca, responsável, analista, status, cobertura e utilização.",
       },
       {
+        id: "modos",
+        rota: "/dcs/carteira",
+        alvo: "[data-tour='modos-carteira']",
+        modulo: "carteira",
+        titulo: "Modos de visualização",
+        texto: "Lista, Kanban, Radar, Oportunidades e Próximas ações — a mesma carteira, quatro leituras.",
+      },
+      {
         id: "acoes",
         rota: "/dcs/carteira",
         alvo: "[data-tour='acoes-linha']",
         modulo: "carteira",
         titulo: "Ações",
         texto: "A ação principal muda conforme a situação do cliente.",
+      },
+      {
+        id: "preview",
+        rota: "/dcs/carteira",
+        alvo: "[data-tour='preview-cliente']",
+        modulo: "carteira",
+        titulo: "Visualização rápida",
+        texto: "Ícone de olho: painel lateral com o essencial do Cliente 360, sem sair da Carteira.",
       },
       {
         id: "semuso",

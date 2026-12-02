@@ -17,6 +17,12 @@ export const MENU: Record<string, string> = {
   "/dcs":
     "Acompanhe os indicadores da carteira, o progresso dos diagnósticos, riscos e oportunidades.",
   "/dcs/carteira": "Consulte os clientes da carteira, inicie diagnósticos e acompanhe sua situação.",
+  "/dcs/onboarding":
+    "Acompanhe os negócios do funil de implantação por etapa, em Cards, Lista ou Kanban.",
+  "/dcs/atividades":
+    "Calendário com as atividades reais do Pipedrive (Mês, Semana e Dia) e os registros manuais da ficha do cliente.",
+  "/dcs/cancelamentos":
+    "Fila de cancelamento e retenção, com motivo e data; o relatório também registra uma atividade no Pipedrive.",
   "/dcs/analises":
     "Organize os diagnósticos sob sua responsabilidade e acompanhe as próximas revisões.",
   "/dcs/planos": "Gerencie recomendações, responsáveis, prioridades, prazos e implementações.",

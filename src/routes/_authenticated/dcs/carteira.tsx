@@ -165,6 +165,7 @@ const COLUNAS: Coluna[] = [
           onClick={() => c.abrirPreview(l.c.key)}
           title="Visualização rápida"
           aria-label={`Visualização rápida de ${l.c.nome}`}
+          data-tour="preview-cliente"
           className="text-muted-foreground hover:text-primary"
         >
           <Eye className="h-3.5 w-3.5" />
@@ -684,6 +685,7 @@ function Carteira() {
               <div
                 role="group"
                 aria-label="Modo de visualização"
+                data-tour="modos-carteira"
                 className="grid w-full min-w-0 grid-cols-2 items-center rounded-lg border bg-card p-0.5 text-sm lg:inline-flex lg:h-9 lg:w-auto"
               >
                 <button

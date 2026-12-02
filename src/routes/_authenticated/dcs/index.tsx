@@ -413,7 +413,11 @@ function VisaoGeral() {
           <IndicadoresSemUso base={b.base} fin={fin} desde={b.desde} />
         </Secao>
 
-        <Secao titulo="Cobertura de CS" link={{ to: "/dcs/cobertura", rotulo: "Ver cobertura" }}>
+        <Secao
+          titulo="Cobertura de CS"
+          link={{ to: "/dcs/cobertura", rotulo: "Ver cobertura" }}
+          tour="cobertura-cs"
+        >
           <div className="grid gap-4 xl:grid-cols-3">
             <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5 xl:col-span-2">
               {COB.map((c) => (
@@ -568,7 +572,11 @@ function VisaoGeral() {
 
         {/* C. Gestão da equipe — só para quem tem perfil administrador (dados agregados de todos os colaboradores). */}
         {admin && (
-          <Secao titulo="Gestão da equipe" link={{ to: "/dcs/equipe", rotulo: "Ver gestão da equipe" }}>
+          <Secao
+            titulo="Gestão da equipe"
+            link={{ to: "/dcs/equipe", rotulo: "Ver gestão da equipe" }}
+            tour="gestao-equipe"
+          >
             <Equipe semTitulo />
           </Secao>
         )}
@@ -581,13 +589,15 @@ function Secao({
   titulo,
   link,
   children,
+  tour,
 }: {
   titulo: string;
   link?: { to: string; rotulo: string; search?: Record<string, string> };
   children: React.ReactNode;
+  tour?: string;
 }) {
   return (
-    <section className="mt-8">
+    <section className="mt-8" data-tour={tour}>
       <div className="mb-3 flex items-center justify-between gap-2">
         <h2 className="text-base font-semibold">{titulo}</h2>
         {link && (
