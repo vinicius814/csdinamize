@@ -451,10 +451,7 @@ export function EditorDiagnostico(props: {
             {CATS.map((c) => (
               <li key={c.id} className="flex justify-between">
                 <span className="text-muted-foreground">
-                  {c.short}{" "}
-                  <span>
-                    ({cfg.weights[c.id as keyof typeof cfg.weights]}%)
-                  </span>
+                  {c.short} <span>({cfg.weights[c.id as keyof typeof cfg.weights]}%)</span>
                 </span>
                 <span className="tabular-nums">{catSc[c.id]?.score ?? "—"}</span>
               </li>
@@ -621,22 +618,24 @@ function Estados({
           Herdado: {ROTULO_ESTADO[valor]}
         </span>
       )}
-      {lista.filter(([k]) => !semNA || k !== "na").map(([k, rot, dica]) => (
-        <button
-          key={k}
-          type="button"
-          title={dica}
-          aria-pressed={valor === k}
-          disabled={!editavel}
-          onClick={() => onChange(valor === k ? "nao_analisado" : k)}
-          className={cx(
-            "rounded border px-2 py-0.5 text-xs disabled:cursor-default",
-            valor === k ? COR[k] : "bg-card text-muted-foreground hover:border-foreground/30",
-          )}
-        >
-          {rot}
-        </button>
-      ))}
+      {lista
+        .filter(([k]) => !semNA || k !== "na")
+        .map(([k, rot, dica]) => (
+          <button
+            key={k}
+            type="button"
+            title={dica}
+            aria-pressed={valor === k}
+            disabled={!editavel}
+            onClick={() => onChange(valor === k ? "nao_analisado" : k)}
+            className={cx(
+              "rounded border px-2 py-0.5 text-xs disabled:cursor-default",
+              valor === k ? COR[k] : "bg-card text-muted-foreground hover:border-foreground/30",
+            )}
+          >
+            {rot}
+          </button>
+        ))}
     </div>
   );
 }
@@ -1153,7 +1152,12 @@ function MatrizAutomacoes({
   );
   return (
     <div className="dcs-tabela mb-4 rounded-lg border">
-      <table className={cx("w-full text-sm", v3 ? "min-w-[480px]" : v2 ? "min-w-[680px]" : "min-w-[820px]")}>
+      <table
+        className={cx(
+          "w-full text-sm",
+          v3 ? "min-w-[480px]" : v2 ? "min-w-[680px]" : "min-w-[820px]",
+        )}
+      >
         <thead className="bg-surface-2 text-left text-xs text-muted-foreground">
           <tr>
             <th className="px-3 py-2 font-semibold">Automação</th>
@@ -1266,9 +1270,7 @@ function MatrizAutomacoes({
                   <td className="px-2 py-2 text-right">
                     <button
                       type="button"
-                      onClick={() =>
-                        setAbertoManual((m) => ({ ...m, [it.key]: !abertoRow }))
-                      }
+                      onClick={() => setAbertoManual((m) => ({ ...m, [it.key]: !abertoRow }))}
                       aria-expanded={abertoRow}
                       className="rounded-md border px-2 py-1 text-xs hover:border-primary hover:text-primary"
                     >
@@ -1370,8 +1372,8 @@ function MetricasV3({
         <Input
           type={x.tipo === "d" ? "date" : "number"}
           step={x.tipo === "dec" ? "0.1" : "any"}
-          min={0}
-          className="h-8 text-sm"
+          min={x.tipo === "d" ? undefined : 0}
+          className="h-8 w-full min-w-0 text-sm"
           disabled={!editavel}
           value={v}
           onChange={(e) => setM60({ [x.k]: e.target.value })}
